@@ -31,7 +31,7 @@ name fits the label. Reconcile mismatches with the user. `validate_cl_ids` check
 
 ## Zotero first
 
-When `zotero` is configured, search it (`zotero_semantic_search`) before anything else: the user's library likely
+When `zotero` is configured, search it (`zotero_semantic_search`) before any other literature source: the user's library likely
 holds the key papers for their tissue, it is the highest-trust source, and its full texts are searchable. Cite what
 you use in `results/markers.csv`.
 
@@ -53,6 +53,8 @@ caveat: Census labels are author-supplied and mixed in quality.
 
 ## Order to consult
 
+0. The project's own marker file, if its `AGENTS.md` names one: it is the source of truth for markers, and the
+   project's rules for it apply. The steps below only fill gaps.
 1. Normalize candidate labels via the Cell Ontology tools.
 2. Coarse markers from PanglaoDB.
 3. Per-gene checks in HPA.
