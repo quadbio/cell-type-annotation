@@ -168,10 +168,10 @@
                 },
                 "lacks": {
                     "$ref": "#/$defs/genes",
-                    "description": "Genes the clusters do not have, by the term they mark, which speaks against that term. Where the term is the label or above it, the call is uncertain (`weak_markers`)."
+                    "description": "Genes the clusters do not have, by the term they mark, which speaks against that term."
                 },
                 "observed": {
-                    "description": "Evidence beside marker genes, by the name of an entry of `observations`: for one with `counts`, name -> one number per cluster; for one with `statistic`, one number per cluster. It may carry a call where the markers do not decide; such a call is not uncertain for that alone.",
+                    "description": "Evidence beside marker genes, by the name of an entry of `observations`: for one with `counts`, name -> one number per cluster; for one with `statistic`, one number per cluster. It may carry a call where the markers do not decide.",
                     "type": "object",
                     "minProperties": 1,
                     "additionalProperties": {
@@ -186,7 +186,7 @@
                     }
                 },
                 "alternatives": {
-                    "description": "Every other term the clusters have markers of, and why it is not the label. An alternative left open makes the call uncertain (`competing`), unless it is below the label: then the label is the coarser term, which is certain.",
+                    "description": "Every other term the clusters have markers of, and why it is not the label, or why it cannot be ruled out.",
                     "type": "object",
                     "additionalProperties": {
                         "type": "object",
@@ -200,7 +200,7 @@
                     }
                 },
                 "analyses": {
-                    "description": "Evidence beyond the marker file: a script of the task, the result it writes, and what the result shows. A call that rests on one is uncertain until a person has agreed to it under `reviews`.",
+                    "description": "Evidence beyond the marker file: a script of the task, the result it writes, and what the result shows.",
                     "type": "array",
                     "items": {
                         "type": "object",
@@ -224,7 +224,7 @@
                     "uniqueItems": true
                 },
                 "uncertain": {
-                    "description": "Why the call carries a question mark. weak_markers: the label's own markers are in few cells or missing. out_of_scope: a claim the label rests on holds in another cell type. competing: an alternative is open. A reason holds for the call when it holds for one of its clusters; the rationale says which, where they differ. The size of a cluster is no reason by itself.",
+                    "description": "Why the call carries a question mark: a case the annotator judges uncertain and wants to discuss with the user. weak_markers: the label's own markers are in few cells or missing. out_of_scope: a claim the label rests on holds in another context. competing: an alternative is open. The rationale says which clusters, where they differ. The size of a cluster is no reason by itself.",
                     "type": "array",
                     "items": { "enum": ["weak_markers", "out_of_scope", "competing"] },
                     "minItems": 1,

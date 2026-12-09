@@ -57,9 +57,10 @@ rounded; `check` recomputes it, so a file cannot go stale.
   term.
 - **A claim holds only in its context**, the cell types and structures it lists. Where a cluster carries a marker whose
   claim holds in another context: check the cluster's earlier labels, which may be wrong; look for a paper that
-  extends the claim, and extend the file; failing both, make the call only as uncertain.
-- **A question mark** means weak markers of the label, a claim out of scope, or an open alternative; never the size of
-  a cluster alone. Add no mechanical rule that multiplies question marks without asking the user.
+  extends the claim, and extend the file; failing both, make the call with a question mark.
+- **A question mark** marks a call you judge uncertain and want to discuss with the user: weak markers of the label, a
+  claim used out of its context, or an open alternative; never the size of a cluster alone. It is your judgement; no
+  rule sets it mechanically.
 - **External evidence is a lead**, confirmed or rejected with the marker genes of the data. Where the markers decide, a
   mapped label is a lead; where they do not, it is evidence, cited in the level file like a gene. It never overrides
   the markers. Before using a yardstick derived from a reference, test it on clusters the markers already place.
@@ -93,7 +94,7 @@ rounded; `check` recomputes it, so a file cannot go stale.
    more markers. Record the split, with its reason, in the level file; `apply` reruns it, and the parts keep the labels
    of earlier levels.
 4. **Write the level file:** a call per set of clusters with one label and one reason; `draft` fills in the numbers.
-   Give the level's `rule` in words. Then `apply` and `check`, which fails on any mismatch.
+   Give the level's `rule` in words. Then `apply` and `check`, which fails on any number that differs from the data.
 5. **The marker file:** new evidence, a paper read and quoted, is a proposed change to the file; make it with the
    user's agreement, or ask whoever owns the file.
 6. **The deliverable**, as the user defined it for the level, e.g. a figure of the labels and the evidence per

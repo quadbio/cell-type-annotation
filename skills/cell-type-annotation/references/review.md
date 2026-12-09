@@ -17,10 +17,10 @@ Review LEVEL_FILE, one level of a cell-type annotation. Review only; change noth
 Read LEVEL_SCHEMA and MARKER_SCHEMA first: they define every field. A label is a term of
 MARKER_FILE; a claim there says that, among cells matching its in_cell_types and in_structures,
 the gene is higher in cells of `marks` than in the others. Code has already checked every number
-against the data, that each gene is a claim for the term it stands under, and the uncertain
-reasons that follow from the fields; do not repeat those checks. STATEMENTS lists every
-statement of the file per cluster, the claims behind it and whether the cluster is within their
-scope, and the claims for each label the call does not cite.
+against the data and that each gene is a claim for the term it stands under; do not repeat
+those checks. A question mark (uncertain) is the annotator's call, for cases to discuss with the
+user. STATEMENTS lists every statement of the file per cluster, the claims behind it and whether
+the cluster is within their scope, and the claims for each label the call does not cite.
 
 Do two checks, in this order.
 
@@ -33,14 +33,16 @@ Do two checks, in this order.
    - Each entry under analyses: read the script and the result (SCRIPTS). Does the script do
      what the finding says, and does the result show it?
    - The level's rule: apply each bar it states to every cluster of every call. Report each
-     cluster the rule would label otherwise or mark otherwise as uncertain, and each bar the
-     calls apply that the rule does not state.
+     cluster the rule would label otherwise, and each bar the calls apply that the rule does
+     not state.
    - The code (SCRIPTS): does it take the labels and the genes shown from the level file alone?
      Report anything it hard-codes beside it.
 2. Is the evidence backed by the marker file?
    - For each gene under markers and lacks, read its claim. Is it used for what it states?
      Report a gene used to separate terms its claim does not compare, and each statement outside
      the claim's scope that the label relies on.
+   - A label resting on a claim outside its context (STATEMENTS: cell_type_in_scope,
+     structure_in_scope) with neither a question mark nor a reason.
    - Does MARKER_FILE hold claims for the label, or for a term the call rules out, that the call
      does not name and that would change the picture (STATEMENTS, `uncited`)?
    - Evidence presented as coming from the marker file that comes from elsewhere, e.g. a reference

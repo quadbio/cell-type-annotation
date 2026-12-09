@@ -102,25 +102,21 @@ def test_check_numbers(adata, markers, write):
         lv.check(adata, labels, paths[0], markers)
 
 
-def test_check_uncertain(adata, markers, write):
-    lacks = l2()
-    lacks["calls"][0]["lacks"] = {"CD8 T cell": {"CD8A": [5]}, "T cell": {"CD3E": [100]}}
-    paths, labels = _labels(adata, markers, write, l1(), lacks)
-    with pytest.raises(ValueError, match="weak_markers is not given"):
-        lv.check(adata, labels, paths[1], markers)
-
-    open_ = l2()
-    open_["calls"][0]["markers"]["CD8 T cell"] = {"CD8A": [5]}
-    open_["calls"][0]["alternatives"] = {"CD8 T cell": {"open": "a few cells have CD8A"}}
-    paths, labels = _labels(adata, markers, write, l1(), open_)
-    with pytest.raises(ValueError, match="uncertain lacks competing"):
-        lv.check(adata, labels, paths[1], markers)
-    open_["calls"][0]["uncertain"] = ["competing"]
-    paths, labels = _labels(adata, markers, write, l1(), open_)
+def test_check_leaves_question_marks_to_the_annotator(adata, markers, write):
+    # an open alternative and a missing marker of the label, with and without a question mark: both pass
+    content = l2()
+    content["calls"][0]["lacks"] = {"T cell": {"CD3E": [100]}}
+    content["calls"][0]["markers"]["CD8 T cell"] = {"CD8A": [5]}
+    content["calls"][0]["alternatives"] = {"CD8 T cell": {"open": "a few cells have CD8A"}}
+    paths, labels = _labels(adata, markers, write, l1(), content)
+    lv.check(adata, labels, paths[1], markers)
+    content["calls"][0]["uncertain"] = ["competing"]
+    paths, labels = _labels(adata, markers, write, l1(), content)
+    assert labels.groupby("cluster")["L2_uncertain"].first().to_dict()["0"]
     lv.check(adata, labels, paths[1], markers)
 
 
-def test_check_out_of_scope(adata, markers, write):
+def test_check_scope(adata, markers, write):
     # CD8A marks the head among T cells only; cluster 2 is a B cell at L1
     head = {
         "vocabulary": "markers.yaml",
@@ -130,10 +126,6 @@ def test_check_out_of_scope(adata, markers, write):
         "calls": [{"clusters": ["1", "2"], "cells": [30, 20], "label": "Head", "markers": {"Head": {"CD8A": [90, 0]}}}],
     }
     paths, labels = _labels(adata, markers, write, l1(), head)
-    with pytest.raises(ValueError, match="uncertain lacks out_of_scope"):
-        lv.check(adata, labels, paths[1], markers)
-    head["calls"][0]["uncertain"] = ["out_of_scope"]
-    paths, labels = _labels(adata, markers, write, l1(), head)
     statements = lv.check(adata, labels, paths[1], markers)
     assert statements.set_index("cluster")["cell_type_in_scope"].to_dict() == {"1": True, "2": False}
 
@@ -141,7 +133,6 @@ def test_check_out_of_scope(adata, markers, write):
     extended = copy.deepcopy(MARKERS)
     extended["markers"].append({"gene": "CD8A", "marks": "Head", "in_cell_types": ["B cell"], "refs": ["doe2020"]})
     markers = mk.read(write("markers.yaml", extended))
-    del head["calls"][0]["uncertain"]
     paths, labels = _labels(adata, markers, write, l1(), head)
     statements = lv.check(adata, labels, paths[1], markers)
     assert statements.set_index("cluster")["cell_type_in_scope"].to_dict() == {"1": True, "2": True}

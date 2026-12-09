@@ -240,10 +240,9 @@ def check(
 ) -> pd.DataFrame:
     """Hold a level file against the data and the marker file.
 
-    Checks what code can: the cells and every number against the data, and that the ``uncertain`` reasons that
-    follow from the fields are given (``out_of_scope``, ``competing``, ``weak_markers``), and no others of the first
-    two. ``labels`` is the output of ``apply`` with this level among its columns; ``layer`` holds the expression whose
-    zeros mean no count (default ``X``).
+    Checks the cells and every number against the data; what the evidence means is the reviewer's to judge, and a
+    question mark the agent's. ``labels`` is the output of ``apply`` with this level among its columns; ``layer``
+    holds the expression whose zeros mean no count (default ``X``).
 
     Returns
     -------
@@ -280,11 +279,10 @@ def check(
             continue
         if call["cells"] != (cells := [int(sizes[c]) for c in clusters]):
             errors.append(f"{where}: cells: {cells}")
-        uncertain, alternatives = set(call.get("uncertain", [])), call.get("alternatives", {})
+        alternatives = call.get("alternatives", {})
         context = {
             c: {a for t in per_cluster.loc[c] for a in mk.above(markers, t)} for c in clusters
         }  # the cluster's labels so far, and the terms above them
-        weak = outside = False
         base = {"level": level, "call": i + 1, "label": name(call)}
         for block in ("markers", "lacks"):
             for t, by_gene in call.get(block, {}).items():
@@ -297,7 +295,6 @@ def check(
                     else "the state" if t == call.get("state")
                     else f"alternative, {next(iter(alternatives[t])).replace('_', ' ')}"
                 )  # fmt: skip
-                weak |= block == "lacks" and t in mk.above(markers, label)
                 genes = [g for g in by_gene if g in detected]
                 if absent := [g for g in by_gene if g not in detected]:
                     errors.append(f"{where}: {absent} not in the data")
@@ -315,7 +312,6 @@ def check(
                         in_place = any(
                             not m.get("in_structures") or context[c] & set(m["in_structures"]) for m in claims
                         )
-                        outside |= block == "markers" and supports and not in_type
                         rows.append(
                             base | {
                                 "cluster": c, "cells": int(sizes[c]), "statement": block, "term": t,
@@ -349,14 +345,6 @@ def check(
                         "value": shares.loc[gene, c] if gene in detected else None,
                     } | _claim_columns(claims)
                 )  # fmt: skip
-        open_ = [t for t, verdict in alternatives.items() if "open" in verdict and label not in mk.above(markers, t)]
-        for reason, holds in {"out_of_scope": outside, "competing": bool(open_)}.items():
-            if holds != (reason in uncertain):
-                errors.append(f"{where}: uncertain {'lacks' if holds else 'has'} {reason}")
-        if weak and "weak_markers" not in uncertain:
-            errors.append(f"{where}: lacks markers of the label or above it, but weak_markers is not given")
-        if call.get("analyses") and not uncertain and not any(r["verdict"] == "agree" for r in call.get("reviews", [])):
-            errors.append(f"{where}: rests on an analysis, so it is uncertain until a person agrees under reviews")
     if errors:
         raise ValueError(f"{path}: {len(errors)} mismatches:\n" + "\n".join(errors))
     return pd.DataFrame(rows)
