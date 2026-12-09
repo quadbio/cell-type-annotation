@@ -15,6 +15,7 @@ from cell_type_annotation import markers as mk
 from cell_type_annotation.split import split_by_expression, subcluster
 
 UNCERTAIN = "_uncertain"
+CLUSTER = "_cluster"
 _TMP = "_cta_cluster"
 
 
@@ -106,7 +107,8 @@ def apply(
 
     Returns
     -------
-    One row per cell: its ``cluster`` after all splits, and per level its label and ``<level>_uncertain``.
+    One row per cell: its ``cluster`` after all splits, and per level its label, ``<level>_uncertain`` and
+    ``<level>_cluster``, its cluster as that level saw it.
 
     Raises
     ------
@@ -152,12 +154,18 @@ def apply(
             elif unnamed.any():
                 errors.append(f"{level}: clusters {sorted(set(cluster[unnamed]))} have no call")
             labels[level], labels[level + UNCERTAIN] = label, uncertain
+            labels[level + CLUSTER] = cluster
         if errors:
             raise ValueError(f"{len(errors)} problems:\n" + "\n".join(errors))
         labels.insert(0, "cluster", adata.obs[_TMP].astype(str))
         return labels
     finally:
         del adata.obs[_TMP]
+
+
+def _levels(labels: pd.DataFrame) -> list[str]:
+    """The level columns of ``apply``'s output, in order."""
+    return [c for c in labels.columns if c != "cluster" and not c.endswith((UNCERTAIN, CLUSTER))]
 
 
 def _detected(adata: ad.AnnData, genes: Iterable[str], layer: str | None) -> pd.DataFrame:
@@ -249,9 +257,9 @@ def check(
         Listing every mismatch.
     """
     level, content = Path(path).stem, read(path, markers)
-    levels = [c for c in labels.columns if c != "cluster" and not c.endswith(UNCERTAIN)]
+    levels = _levels(labels)
     earlier = levels[: levels.index(level) + 1]
-    cluster = labels["cluster"].astype(str)
+    cluster = labels[level + CLUSTER].astype(str)
     sizes = cluster.value_counts()
     per_cluster = labels[earlier].groupby(cluster.to_numpy()).first().map(term)
     observations = content.get("observations", {})
@@ -300,10 +308,11 @@ def check(
                         errors.append(f"{where}: {gene}: {actual}")
                     claims = by_claim[gene, t]
                     for c, number in zip(clusters, actual, strict=True):
-                        in_type = all(
+                        # independent claims: the cluster needs to be within one of them
+                        in_type = any(
                             not m.get("in_cell_types") or context[c] & set(m["in_cell_types"]) for m in claims
                         )
-                        in_place = all(
+                        in_place = any(
                             not m.get("in_structures") or context[c] & set(m["in_structures"]) for m in claims
                         )
                         outside |= block == "markers" and supports and not in_type
@@ -360,7 +369,7 @@ def nesting(labels: pd.DataFrame, markers: dict) -> pd.DataFrame:
     Labels from different sections never conflict, and a pair where exactly one term ``crosses`` is exempt.
     ``labels`` is the output of ``apply``; states are ignored.
     """
-    levels = [c for c in labels.columns if c != "cluster" and not c.endswith(UNCERTAIN)]
+    levels = _levels(labels)
     per_cluster = labels[levels].groupby(labels["cluster"].astype(str).to_numpy()).first().map(term)
     rows = []
     for c, row in per_cluster.iterrows():

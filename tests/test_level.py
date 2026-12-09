@@ -1,7 +1,10 @@
+import copy
+
 import pytest
 
 from cell_type_annotation import level as lv
-from conftest import l1
+from cell_type_annotation import markers as mk
+from conftest import MARKERS, l1
 
 
 def l2(**changes):
@@ -54,6 +57,7 @@ def test_split_inherits(adata, markers, write):
     assert per.loc["0.0", "L1"] == per.loc["0.1", "L1"] == "T cell"
     assert per.loc["0.0", "L2"] == "T cell"
     assert per.loc["0.1", "L2"] == "CD8 T cell"
+    lv.check(adata, labels, write("L1.yaml", l1()), markers)  # L1 against its own clusters, before the split
     wrong = {"0": split["0"] | {"parts": {"0.0": 30, "0.1": 10}}}
     with pytest.raises(ValueError, match="split of 0"):
         lv.apply(adata, "leiden", [write("L1.yaml", l1()), write("L2.yaml", l2(splits=wrong, calls=calls))], markers)
@@ -132,6 +136,15 @@ def test_check_out_of_scope(adata, markers, write):
     paths, labels = _labels(adata, markers, write, l1(), head)
     statements = lv.check(adata, labels, paths[1], markers)
     assert statements.set_index("cluster")["cell_type_in_scope"].to_dict() == {"1": True, "2": False}
+
+    # a second, independent claim for B cells puts cluster 2 in scope; cluster 1 stays in scope by the first
+    extended = copy.deepcopy(MARKERS)
+    extended["markers"].append({"gene": "CD8A", "marks": "Head", "in_cell_types": ["B cell"], "refs": ["doe2020"]})
+    markers = mk.read(write("markers.yaml", extended))
+    del head["calls"][0]["uncertain"]
+    paths, labels = _labels(adata, markers, write, l1(), head)
+    statements = lv.check(adata, labels, paths[1], markers)
+    assert statements.set_index("cluster")["cell_type_in_scope"].to_dict() == {"1": True, "2": True}
 
 
 def test_draft_passes_check(adata, markers, write):
