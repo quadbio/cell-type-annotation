@@ -1,12 +1,19 @@
 {
   "name": "cell-type-annotation",
-  "version": "0.4.3",
-  "description": "Evidence-driven cell-type annotation of pre-clustered single-cell and spatial transcriptomics data: Claude annotates level by level, one routed cross-check per level, signed-off assumptions, critic subagents. Ships a skill and the cell_type_annotation Python package; runs as an analysis-workflow task.",
+  "version": "1.0.0",
+  "description": "Cell-type annotation of clusters, level by level, the way a person does it: marker genes from one project marker file first, differential expression where they do not decide, external references as leads. One annotation file per level records each call and the evidence behind it, checked against the data and reviewed by a fresh agent. Ships a skill and the cell_type_annotation Python package.",
   "author": {
     "name": "quadbio"
   },
   "homepage": "https://github.com/quadbio/cell-type-annotation",
   "license": "MIT",
-  "dependencies": ["analysis-workflow", "sci-figures"],
-  "keywords": ["single-cell", "spatial-transcriptomics", "cell-type-annotation", "cell-ontology", "scverse", "anndata"]
+  "keywords": [
+    "single-cell",
+    "spatial-transcriptomics",
+    "cell-type-annotation",
+    "marker-genes",
+    "cell-ontology",
+    "scverse",
+    "anndata"
+  ]
 }

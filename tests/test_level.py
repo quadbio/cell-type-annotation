@@ -1,0 +1,174 @@
+import pytest
+
+from cell_type_annotation import level as lv
+from conftest import l1
+
+
+def l2(**changes):
+    """A second level, splitting nothing, labelling the T cells finer; numbers match ``adata``."""
+    content = {
+        "vocabulary": "markers.yaml",
+        "adds": "the T-cell subtype",
+        "terms": "cell_types",
+        "follows": "L1",
+        "calls": [
+            {"clusters": ["0"], "cells": [40], "label": "CD4 T cell", "markers": {"CD4 T cell": {"CD4": [90]}}},
+            {
+                "clusters": ["1"],
+                "cells": [30],
+                "label": "CD8 T cell",
+                "state": "cycling",
+                "markers": {"CD8 T cell": {"CD8A": [90]}, "cycling": {"MKI67": [50]}},
+            },
+        ],
+    }
+    return content | changes
+
+
+def test_apply_follows(adata, markers, write):
+    labels = lv.apply(adata, "leiden", [write("L1.yaml", l1()), write("L2.yaml", l2())], markers)
+    per = labels.groupby("cluster").first()
+    assert per["L1"].tolist() == ["T cell", "T cell", "B cell", "Erythrocyte"]
+    assert per["L2"].tolist() == ["CD4 T cell", "CD8 T cell (cycling)", "B cell", "Erythrocyte"]
+    assert "_cta_cluster" not in adata.obs
+
+
+def test_apply_errors(adata, markers, write):
+    calls = l1()["calls"][:2]
+    with pytest.raises(ValueError, match=r"clusters \['3'\] have no call"):
+        lv.apply(adata, "leiden", [write("L1.yaml", l1(calls=calls))], markers)
+    twice = l1(calls=[*l1()["calls"], l1()["calls"][1]])
+    with pytest.raises(ValueError, match="cluster 2 is in two calls"):
+        lv.apply(adata, "leiden", [write("L1.yaml", twice)], markers)
+    with pytest.raises(ValueError, match="follows L0"):
+        lv.apply(adata, "leiden", [write("L2.yaml", l2(follows="L0"))], markers)
+
+
+def test_split_inherits(adata, markers, write):
+    split = {"0": {"reason": "CD4 in a part", "expression": {"genes": ["CD4"]}, "parts": {"0.0": 36, "0.1": 4}}}
+    calls = [{"clusters": ["0.1"], "cells": [4], "label": "CD8 T cell"}]
+    labels = lv.apply(
+        adata, "leiden", [write("L1.yaml", l1()), write("L2.yaml", l2(splits=split, calls=calls))], markers
+    )
+    per = labels.groupby("cluster").first()
+    assert per.loc["0.0", "L1"] == per.loc["0.1", "L1"] == "T cell"
+    assert per.loc["0.0", "L2"] == "T cell"
+    assert per.loc["0.1", "L2"] == "CD8 T cell"
+    wrong = {"0": split["0"] | {"parts": {"0.0": 30, "0.1": 10}}}
+    with pytest.raises(ValueError, match="split of 0"):
+        lv.apply(adata, "leiden", [write("L1.yaml", l1()), write("L2.yaml", l2(splits=wrong, calls=calls))], markers)
+
+
+def test_read_rejects(markers, write):
+    call = {"clusters": ["2"], "cells": [20], "label": "B cell", "markers": {"B cell": {"CD3E": [0]}}}
+    with pytest.raises(ValueError, match="CD3E is no claim of the marker file for B cell"):
+        lv.read(write("L1.yaml", l1(calls=[call])), markers)
+    call = {"clusters": ["2"], "cells": [20], "label": "B cell", "markers": {"T cell": {"CD3E": [0]}}}
+    with pytest.raises(ValueError, match="neither related to the label"):
+        lv.read(write("L1.yaml", l1(calls=[call])), markers)
+    call = {"clusters": ["2"], "cells": [20, 1], "label": "Liver", "state": "sleepy"}
+    with pytest.raises(ValueError, match="(?s)2 numbers under cells.*Liver is no term.*sleepy is no term"):
+        lv.read(write("L1.yaml", l1(calls=[call])), markers)
+
+
+def _labels(adata, markers, write, *levels):
+    paths = [write(f"L{i + 1}.yaml", content) for i, content in enumerate(levels)]
+    return paths, lv.apply(adata, "leiden", paths, markers)
+
+
+def test_check_passes(adata, markers, write):
+    paths, labels = _labels(adata, markers, write, l1(), l2())
+    lv.check(adata, labels, paths[0], markers)
+    statements = lv.check(adata, labels, paths[1], markers)
+    cd4 = statements[(statements["evidence"] == "CD4") & (statements["statement"] == "markers")]
+    assert cd4[["value", "cell_type_in_scope"]].values.tolist() == [[90, True]]
+    erythrocyte = lv.check(adata, labels, paths[0], markers)
+    uncited = erythrocyte[erythrocyte["statement"] == "uncited"]
+    assert uncited["evidence"].tolist() == ["GYPA"]  # a claim for the label, not cited, not measured
+    assert uncited["value"].isna().all()
+
+
+def test_check_numbers(adata, markers, write):
+    content = l1()
+    content["calls"][0]["cells"] = [40, 31]
+    content["calls"][1]["markers"]["B cell"]["MS4A1"] = [80]
+    paths, labels = _labels(adata, markers, write, l1())
+    paths = [write("L1.yaml", content)]
+    with pytest.raises(ValueError, match=r"(?s)cells: \[40, 30\].*MS4A1: \[90\]"):
+        lv.check(adata, labels, paths[0], markers)
+
+
+def test_check_uncertain(adata, markers, write):
+    lacks = l2()
+    lacks["calls"][0]["lacks"] = {"CD8 T cell": {"CD8A": [5]}, "T cell": {"CD3E": [100]}}
+    paths, labels = _labels(adata, markers, write, l1(), lacks)
+    with pytest.raises(ValueError, match="weak_markers is not given"):
+        lv.check(adata, labels, paths[1], markers)
+
+    open_ = l2()
+    open_["calls"][0]["markers"]["CD8 T cell"] = {"CD8A": [5]}
+    open_["calls"][0]["alternatives"] = {"CD8 T cell": {"open": "a few cells have CD8A"}}
+    paths, labels = _labels(adata, markers, write, l1(), open_)
+    with pytest.raises(ValueError, match="uncertain lacks competing"):
+        lv.check(adata, labels, paths[1], markers)
+    open_["calls"][0]["uncertain"] = ["competing"]
+    paths, labels = _labels(adata, markers, write, l1(), open_)
+    lv.check(adata, labels, paths[1], markers)
+
+
+def test_check_out_of_scope(adata, markers, write):
+    # CD8A marks the head among T cells only; cluster 2 is a B cell at L1
+    head = {
+        "vocabulary": "markers.yaml",
+        "adds": "the body part",
+        "terms": "structures",
+        "follows": "L1",
+        "calls": [{"clusters": ["1", "2"], "cells": [30, 20], "label": "Head", "markers": {"Head": {"CD8A": [90, 0]}}}],
+    }
+    paths, labels = _labels(adata, markers, write, l1(), head)
+    with pytest.raises(ValueError, match="uncertain lacks out_of_scope"):
+        lv.check(adata, labels, paths[1], markers)
+    head["calls"][0]["uncertain"] = ["out_of_scope"]
+    paths, labels = _labels(adata, markers, write, l1(), head)
+    statements = lv.check(adata, labels, paths[1], markers)
+    assert statements.set_index("cluster")["cell_type_in_scope"].to_dict() == {"1": True, "2": False}
+
+
+def test_draft_passes_check(adata, markers, write):
+    observations = {
+        "Cycling": {"description": "S phase share", "obs": "phase", "counts": {"Cycling": ["S"]}},
+        "Counts": {"description": "median counts", "obs": "total_counts", "statistic": "median"},
+    }
+    paths, labels = _labels(adata, markers, write, l1(), l2())
+    spec = {
+        "clusters": ["1"],
+        "label": "CD8 T cell",
+        "state": "cycling",
+        "markers": {"CD8 T cell": ["CD8A"], "cycling": ["MKI67"]},
+        "lacks": {"CD4 T cell": ["CD4"]},
+        "observed": ["Cycling", "Counts"],
+    }
+    call = lv.draft(adata, labels["cluster"], spec, observations=observations)
+    assert call["cells"] == [30]
+    assert call["markers"]["CD8 T cell"] == {"CD8A": [90]}
+    assert call["observed"]["Cycling"] == {"Cycling": [50]}
+    content = l2(observations=observations)
+    content["calls"][1] = call
+    paths, labels = _labels(adata, markers, write, l1(), content)
+    lv.check(adata, labels, paths[1], markers)
+
+
+def test_nesting(adata, markers, write):
+    paths, labels = _labels(adata, markers, write, l1(), l2())
+    assert lv.nesting(labels, markers).empty
+    labels["L3"] = "Head"
+    labels["L4"] = labels["cluster"].map({"0": "Dorsal", "1": "Tail", "2": "Head", "3": "Body"})
+    labels["L5"] = labels["cluster"].map({"0": "Ventral", "1": "Tail", "2": "Head", "3": "Body"})
+    found = lv.nesting(labels, markers)
+    # cluster 0: Dorsal and Ventral both cross and do not nest; Head with either is exempt
+    # cluster 1: Head and Tail do not nest, twice
+    assert sorted(map(tuple, found[["cluster", "label", "other_label"]].values)) == [
+        ("0", "Dorsal", "Ventral"),
+        ("1", "Head", "Tail"),
+        ("1", "Head", "Tail"),
+    ]

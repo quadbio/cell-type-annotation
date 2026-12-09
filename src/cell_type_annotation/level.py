@@ -1,0 +1,376 @@
+"""The level files: read them, apply their splits and labels, check them against the data and the marker file.
+
+A level is named after its file (``L2.yaml`` is level ``L2``). Every gene number is the share of a cluster's cells
+with at least one count of the gene, in percent, rounded to a whole number.
+"""
+
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+
+import anndata as ad
+import numpy as np
+import pandas as pd
+
+from cell_type_annotation import markers as mk
+from cell_type_annotation.split import split_by_expression, subcluster
+
+UNCERTAIN = "_uncertain"
+_TMP = "_cta_cluster"
+
+
+def name(call: dict) -> str:
+    """A call's label as it is written: the term, with the state in parentheses."""
+    return f"{call['label']} ({call['state']})" if "state" in call else call["label"]
+
+
+def term(label: str) -> str:
+    """The marker-file term of a written label, without its state."""
+    return label.split(" (")[0]
+
+
+def read(path: str | Path, markers: dict) -> dict:
+    """A level file, checked against its schema and, without the data, against the marker file.
+
+    Raises
+    ------
+    ValueError
+        Listing every label, state, term or observation that does not resolve, every gene that is no claim for the
+        term it stands under, every alternative without markers, and every list of numbers of the wrong length.
+    """
+    import jsonschema
+
+    content = mk.load_yaml(path)
+    jsonschema.validate(content, mk.schema("level"))
+    claimed = {(m["gene"], m["marks"]) for m in markers["markers"]}
+    observations = content.get("observations", {})
+    errors = []
+    for i, call in enumerate(content["calls"]):
+        where = f"call {i + 1} ({name(call)}: {', '.join(call['clusters'])})"
+        n = len(call["clusters"])
+        if len(call["cells"]) != n:
+            errors.append(f"{where}: {len(call['cells'])} numbers under cells")
+        if call["label"] not in markers.get(content["terms"], {}):
+            errors.append(f"{where}: {call['label']} is no term of the marker file's {content['terms']}")
+        if "state" in call and call["state"] not in markers.get("states", {}):
+            errors.append(f"{where}: {call['state']} is no term of the marker file's states")
+        alternatives = call.get("alternatives", {})
+        for block in ("markers", "lacks"):
+            for t, by_gene in call.get(block, {}).items():
+                if mk.section(markers, t) is None:
+                    errors.append(f"{where}: {t} is no term of the marker file")
+                    continue
+                if block == "markers" and not (
+                    mk.related(markers, t, call["label"]) or t == call.get("state") or t in alternatives
+                ):
+                    errors.append(f"{where}: {t} is neither related to the label, its state, nor under alternatives")
+                for gene, numbers in by_gene.items():
+                    if (gene, t) not in claimed:
+                        errors.append(f"{where}: {gene} is no claim of the marker file for {t}")
+                    if len(numbers) != n:
+                        errors.append(f"{where}: {len(numbers)} numbers for {gene}")
+        for t in alternatives:
+            if t not in call.get("markers", {}):
+                errors.append(f"{where}: alternative {t} has no markers")
+            if t in mk.above(markers, call["label"]):
+                errors.append(f"{where}: alternative {t} is the label or above it")
+        for kind, cited in call.get("observed", {}).items():
+            spec = observations.get(kind)
+            if spec is None:
+                errors.append(f"{where}: {kind} is no entry of observations")
+            elif "counts" in spec and not isinstance(cited, dict) or "statistic" in spec and isinstance(cited, dict):
+                errors.append(f"{where}: {kind} has the wrong form for its observation")
+            elif isinstance(cited, dict):
+                errors += [f"{where}: {kind} counts nothing for {k}" for k in cited if k not in spec["counts"]]
+                errors += [f"{where}: {len(v)} numbers for {kind}, {k}" for k, v in cited.items() if len(v) != n]
+            elif len(cited) != n:
+                errors.append(f"{where}: {len(cited)} numbers for {kind}")
+    if errors:
+        raise ValueError(f"{path}: {len(errors)} problems:\n" + "\n".join(errors))
+    return content
+
+
+def apply(
+    adata: ad.AnnData,
+    cluster_key: str,
+    paths: Sequence[str | Path],
+    markers: dict,
+    *,
+    layer: str | None = None,
+    counts_layer: str | None = None,
+) -> pd.DataFrame:
+    """Apply level files in order: run each level's splits, then label every cluster.
+
+    A cluster no call of a level names keeps the label of the level it ``follows``, cell by cell, so the parts of a
+    later split keep the labels of the levels before it. ``layer`` holds log-normalized expression for Leiden splits,
+    ``counts_layer`` counts for splits along markers (both default ``X``). ``adata`` is left as it was.
+
+    Returns
+    -------
+    One row per cell: its ``cluster`` after all splits, and per level its label and ``<level>_uncertain``.
+
+    Raises
+    ------
+    ValueError
+        Where a split's parts differ from the data, a call names an unknown cluster, a cluster is in two calls, or a
+        cluster of the first level, or of one without ``follows``, has no call.
+    """
+    adata.obs[_TMP] = adata.obs[cluster_key].astype(str)
+    try:
+        labels = pd.DataFrame(index=adata.obs_names)
+        errors = []
+        for path in paths:
+            level, content = Path(path).stem, read(path, markers)
+            for cluster, spec in content.get("splits", {}).items():
+                if "leiden" in spec:
+                    subcluster(adata, _TMP, cluster, **spec["leiden"], layer=layer)
+                else:
+                    split_by_expression(adata, _TMP, cluster, **spec["expression"], layer=counts_layer)
+                parts = adata.obs[_TMP].astype(str)
+                sizes = parts[parts.str.startswith(cluster + ".")].value_counts().to_dict()
+                if sizes != spec["parts"]:
+                    errors.append(f"{level}: split of {cluster}: parts {dict(sorted(sizes.items()))}")
+            cluster = adata.obs[_TMP].astype(str)
+            label = pd.Series(pd.NA, index=adata.obs_names, dtype=object)
+            uncertain = pd.Series(False, index=adata.obs_names)
+            for i, call in enumerate(content["calls"]):
+                for c in call["clusters"]:
+                    cells = cluster == c
+                    if not cells.any():
+                        errors.append(f"{level}, call {i + 1}: no cluster {c}")
+                    elif label[cells].notna().any():
+                        errors.append(f"{level}: cluster {c} is in two calls")
+                    label[cells] = name(call)
+                    uncertain[cells] = "uncertain" in call
+            followed = content.get("follows")
+            unnamed = label.isna()
+            if followed is not None:
+                if followed not in labels:
+                    errors.append(f"{level}: follows {followed}, which is no earlier level")
+                else:
+                    label[unnamed] = labels.loc[unnamed, followed]
+                    uncertain[unnamed] = labels.loc[unnamed, followed + UNCERTAIN]
+            elif unnamed.any():
+                errors.append(f"{level}: clusters {sorted(set(cluster[unnamed]))} have no call")
+            labels[level], labels[level + UNCERTAIN] = label, uncertain
+        if errors:
+            raise ValueError(f"{len(errors)} problems:\n" + "\n".join(errors))
+        labels.insert(0, "cluster", adata.obs[_TMP].astype(str))
+        return labels
+    finally:
+        del adata.obs[_TMP]
+
+
+def _detected(adata: ad.AnnData, genes: Iterable[str], layer: str | None) -> pd.DataFrame:
+    genes = list(dict.fromkeys(genes))
+    sub = adata[:, genes]
+    values = sub.X if layer is None else sub.layers[layer]
+    values = values.toarray() if hasattr(values, "toarray") else np.asarray(values)
+    return pd.DataFrame(values > 0, index=adata.obs_names, columns=genes)
+
+
+def _shares(detected: pd.DataFrame, cluster: pd.Series, clusters: Sequence[str]) -> pd.DataFrame:
+    """Per gene (rows) and cluster (columns), the cells with the gene, in percent, rounded."""
+    means = detected.groupby(cluster.to_numpy()).mean() * 100
+    return means.loc[list(clusters)].T.round().astype(int)
+
+
+def _observed(adata: ad.AnnData, cluster: pd.Series, clusters: Sequence[str], spec: dict, key: str | None) -> list:
+    values = adata.obs[spec["obs"]]
+    if "counts" in spec:
+        per = values.astype(str).isin(spec["counts"][key]).groupby(cluster.to_numpy()).mean() * 100
+    else:
+        per = values.groupby(cluster.to_numpy()).agg(spec["statistic"])
+    return [round(float(per[c])) for c in clusters]
+
+
+def _claim_columns(claims: list[dict]) -> dict:
+    """The contexts and references of the claims behind a statement, for the statements table."""
+    return {
+        "claim_cell_types": "; ".join(sorted({", ".join(m.get("in_cell_types", [])) for m in claims})),
+        "claim_structures": "; ".join(sorted({", ".join(m.get("in_structures", [])) for m in claims})),
+        "refs": ", ".join(sorted({r for m in claims for r in m["refs"]})),
+    }
+
+
+def draft(
+    adata: ad.AnnData,
+    cluster: pd.Series,
+    call: dict,
+    *,
+    observations: dict | None = None,
+    layer: str | None = None,
+) -> dict:
+    """A call with its numbers filled in from the data, for the level file.
+
+    ``call`` is written without numbers: ``clusters``, ``label``, and the other fields as they go into the file,
+    except that ``markers`` and ``lacks`` map each term to a list of genes, and ``observed`` is a list of names of
+    ``observations`` (the level file's entries); for one with ``counts``, every name it counts is filled in.
+    ``cluster`` holds each cell's cluster: ``apply(...)["cluster"]``, or the clustering itself before a first level
+    file exists. ``layer`` holds the expression whose zeros mean no count (default ``X``).
+    """
+    cluster, clusters = cluster.astype(str), call["clusters"]
+    out = {"clusters": list(clusters), "cells": [int((cluster == c).sum()) for c in clusters]}
+    out |= {k: v for k, v in call.items() if k not in out}
+    blocks = [b for b in ("markers", "lacks") if b in call]
+    genes = [g for b in blocks for gs in call[b].values() for g in gs]
+    if genes:
+        shares = _shares(_detected(adata, genes, layer), cluster, clusters)
+        for b in blocks:
+            out[b] = {t: {g: shares.loc[g].tolist() for g in gs} for t, gs in call[b].items()}
+    if "observed" in call:
+        out["observed"] = {}
+        for kind in call["observed"]:
+            spec = (observations or {})[kind]
+            keys = spec["counts"] if "counts" in spec else [None]
+            numbers = {k: _observed(adata, cluster, clusters, spec, k) for k in keys}
+            out["observed"][kind] = numbers if "counts" in spec else numbers[None]
+    return out
+
+
+def check(
+    adata: ad.AnnData, labels: pd.DataFrame, path: str | Path, markers: dict, *, layer: str | None = None
+) -> pd.DataFrame:
+    """Hold a level file against the data and the marker file.
+
+    Checks what code can: the cells and every number against the data, and that the ``uncertain`` reasons that
+    follow from the fields are given (``out_of_scope``, ``competing``, ``weak_markers``), and no others of the first
+    two. ``labels`` is the output of ``apply`` with this level among its columns; ``layer`` holds the expression whose
+    zeros mean no count (default ``X``).
+
+    Returns
+    -------
+    The statements table a reviewer reads: per call and cluster, every gene and observation the call states, with
+    the claims behind a gene and whether the cluster is within their scope; and, as ``uncited``, the claims for the
+    label the call does not name, with the share of cells that have the gene (empty where it is not measured).
+
+    Raises
+    ------
+    ValueError
+        Listing every mismatch.
+    """
+    level, content = Path(path).stem, read(path, markers)
+    levels = [c for c in labels.columns if c != "cluster" and not c.endswith(UNCERTAIN)]
+    earlier = levels[: levels.index(level) + 1]
+    cluster = labels["cluster"].astype(str)
+    sizes = cluster.value_counts()
+    per_cluster = labels[earlier].groupby(cluster.to_numpy()).first().map(term)
+    observations = content.get("observations", {})
+    by_claim: dict[tuple[str, str], list[dict]] = {}
+    for m in markers["markers"]:
+        by_claim.setdefault((m["gene"], m["marks"]), []).append(m)
+    calls = content["calls"]
+    named = {g for call in calls for b in ("markers", "lacks") for gs in call.get(b, {}).values() for g in gs}
+    uncited = {m["gene"] for call in calls for m in markers["markers"] if m["marks"] == call["label"]}
+    measured = sorted((named | uncited) & set(adata.var_names))
+    detected = _detected(adata, measured, layer)
+    errors, rows = [], []
+    for i, call in enumerate(calls):
+        clusters, label = call["clusters"], call["label"]
+        where = f"{level}, call {i + 1} ({name(call)}: {', '.join(clusters)})"
+        if missing := [c for c in clusters if c not in sizes]:
+            errors.append(f"{where}: no clusters {missing}")
+            continue
+        if call["cells"] != (cells := [int(sizes[c]) for c in clusters]):
+            errors.append(f"{where}: cells: {cells}")
+        uncertain, alternatives = set(call.get("uncertain", [])), call.get("alternatives", {})
+        context = {
+            c: {a for t in per_cluster.loc[c] for a in mk.above(markers, t)} for c in clusters
+        }  # the cluster's labels so far, and the terms above them
+        weak = outside = False
+        base = {"level": level, "call": i + 1, "label": name(call)}
+        for block in ("markers", "lacks"):
+            for t, by_gene in call.get(block, {}).items():
+                supports = mk.related(markers, t, label)
+                relation = (
+                    "lacks" if block == "lacks"
+                    else "the label" if t == label
+                    else "above the label" if t in mk.above(markers, label)
+                    else "below the label" if supports
+                    else "the state" if t == call.get("state")
+                    else f"alternative, {next(iter(alternatives[t])).replace('_', ' ')}"
+                )  # fmt: skip
+                weak |= block == "lacks" and t in mk.above(markers, label)
+                genes = [g for g in by_gene if g in detected]
+                if absent := [g for g in by_gene if g not in detected]:
+                    errors.append(f"{where}: {absent} not in the data")
+                shares = _shares(detected[genes], cluster, clusters) if genes else None
+                for gene in genes:
+                    actual = shares.loc[gene].tolist()
+                    if list(by_gene[gene]) != actual:
+                        errors.append(f"{where}: {gene}: {actual}")
+                    claims = by_claim[gene, t]
+                    for c, number in zip(clusters, actual, strict=True):
+                        in_type = all(
+                            not m.get("in_cell_types") or context[c] & set(m["in_cell_types"]) for m in claims
+                        )
+                        in_place = all(
+                            not m.get("in_structures") or context[c] & set(m["in_structures"]) for m in claims
+                        )
+                        outside |= block == "markers" and supports and not in_type
+                        rows.append(
+                            base | {
+                                "cluster": c, "cells": int(sizes[c]), "statement": block, "term": t,
+                                "relation": relation, "evidence": gene, "value": number,
+                                "cell_type_in_scope": in_type, "structure_in_scope": in_place,
+                            } | _claim_columns(claims)
+                        )  # fmt: skip
+        for kind, cited in call.get("observed", {}).items():
+            spec = observations[kind]
+            for key, numbers in cited.items() if isinstance(cited, dict) else [(None, cited)]:
+                actual = _observed(adata, cluster, clusters, spec, key)
+                if list(numbers) != actual:
+                    errors.append(f"{where}: {kind}{f', {key}' if key else ''}: {actual}")
+                rows += [
+                    base | {
+                        "cluster": c, "cells": int(sizes[c]), "statement": "observed", "term": key, "evidence": kind,
+                        "value": v,
+                    }
+                    for c, v in zip(clusters, actual, strict=True)
+                ]  # fmt: skip
+        cited_genes = set(call.get("markers", {}).get(label, {}))
+        rest = sorted({m["gene"] for m in markers["markers"] if m["marks"] == label} - cited_genes)
+        shares = _shares(detected[[g for g in rest if g in detected]], cluster, clusters) if rest else None
+        for gene in rest:
+            claims = by_claim[gene, label]
+            for c in clusters:
+                rows.append(
+                    base | {
+                        "cluster": c, "cells": int(sizes[c]), "statement": "uncited", "term": label,
+                        "relation": "the label", "evidence": gene,
+                        "value": shares.loc[gene, c] if gene in detected else None,
+                    } | _claim_columns(claims)
+                )  # fmt: skip
+        open_ = [t for t, verdict in alternatives.items() if "open" in verdict and label not in mk.above(markers, t)]
+        for reason, holds in {"out_of_scope": outside, "competing": bool(open_)}.items():
+            if holds != (reason in uncertain):
+                errors.append(f"{where}: uncertain {'lacks' if holds else 'has'} {reason}")
+        if weak and "weak_markers" not in uncertain:
+            errors.append(f"{where}: lacks markers of the label or above it, but weak_markers is not given")
+        if call.get("analyses") and not uncertain and not any(r["verdict"] == "agree" for r in call.get("reviews", [])):
+            errors.append(f"{where}: rests on an analysis, so it is uncertain until a person agrees under reviews")
+    if errors:
+        raise ValueError(f"{path}: {len(errors)} mismatches:\n" + "\n".join(errors))
+    return pd.DataFrame(rows)
+
+
+def nesting(labels: pd.DataFrame, markers: dict) -> pd.DataFrame:
+    """Clusters whose labels do not nest across levels; empty when all do.
+
+    Two labels of one cluster from the same section of the marker file nest when one is the other or above it.
+    Labels from different sections never conflict, and a pair where exactly one term ``crosses`` is exempt.
+    ``labels`` is the output of ``apply``; states are ignored.
+    """
+    levels = [c for c in labels.columns if c != "cluster" and not c.endswith(UNCERTAIN)]
+    per_cluster = labels[levels].groupby(labels["cluster"].astype(str).to_numpy()).first().map(term)
+    rows = []
+    for c, row in per_cluster.iterrows():
+        for i, a_level in enumerate(levels):
+            for b_level in levels[i + 1 :]:
+                a, b = row[a_level], row[b_level]
+                where = mk.section(markers, a)
+                if where is None or where != mk.section(markers, b) or mk.related(markers, a, b):
+                    continue
+                if markers[where][a].get("crosses", False) != markers[where][b].get("crosses", False):
+                    continue
+                rows.append({"cluster": c, "level": a_level, "label": a, "other_level": b_level, "other_label": b})
+    return pd.DataFrame(rows, columns=["cluster", "level", "label", "other_level", "other_label"])

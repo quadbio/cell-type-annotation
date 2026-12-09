@@ -1,147 +1,107 @@
 ---
 name: cell-type-annotation
 description: >-
-  Evidence-driven cell-type annotation of pre-clustered single-cell or spatial transcriptomics data (AnnData). Use
-  whenever the user wants to annotate, label or identify the cell types or states of Leiden/Louvain clusters, build or
-  refine a cell-type hierarchy, or interpret scRNA-seq / snRNA-seq / MERSCOPE / Xenium / Visium / CosMx clusters,
-  even if they just say "what are these clusters?" or "label these cells". Claude is the annotator: it gathers marker
-  evidence, runs one routed automated cross-check, reasons level by level down a hierarchy, has the user sign off its
-  assumptions and critic subagents try to refute every call. Flags low-quality, cycling and doublet clusters on a
-  separate state axis; does not normalize, batch-correct or remove doublets.
+  Cell-type annotation of clustered single-cell or spatial transcriptomics data (AnnData), level by level, the way a
+  person does it: marker genes of a project marker file first, differential expression where they do not decide,
+  external references as leads. Use whenever the user wants to annotate, label or identify the cell types or states
+  of clusters, build or refine a label hierarchy, or create or extend a marker-gene file; even if they just say
+  "what are these clusters?" or "label these cells".
 ---
 
 # Cell-type annotation
 
-Turn existing clusters into a legible, contestable label hierarchy. **You are the annotator**: tools produce
-evidence, you weigh it, and every label rests on numbers a reader can check. Task scripts call scanpy, decoupler and
-the cross-check tools directly; the `cell_type_annotation` package holds only what they lack: routing, checks, the
-label hierarchy, the report and the hierarchy figure.
+You annotate clusters as a person would, following the
+[annotation chapter of single-cell best practices](https://www.sc-best-practices.org/cellular-structure/annotation/):
+first the marker genes of each cluster; where these do not give the answer, differential expression, going over the
+genes that come out. Every label rests on evidence a reader can check, and the files below record it.
 
-Paths starting with `references/` are in this skill's folder; all others are relative to the task directory.
+Paths starting with `references/` or `examples/` are in this skill's folder; all others are in the repository you
+work in. The `cell_type_annotation` package reads and checks the files and splits clusters; everything else you write
+yourself, with scanpy and the tools of `references/approaches.md`, since every annotation is different.
 
-**Elsewhere.**
-- **analysis-workflow** (load it first): an annotation run is one of its tasks. It owns:
-  - the task directory and its scripts;
-  - reading the working object;
-  - write-back with `commit_adata`;
-  - environments.
-- **sci-figures:** only for the run's one paper figure, the annotation hierarchy. Intermediate plots are plain scanpy.
-- **Compute and job submission:** the environment's own skill.
+**Elsewhere.** Where tasks, scripts, deliverables, pull requests and write-back go is the repository's convention,
+such as the analysis-workflow plugin; how figures look is the sci-figures plugin's; compute and jobs are the
+environment's. This skill works without them; recommend installing them if missing.
+
+## Files
+
+| file | holds |
+| --- | --- |
+| the project's marker file | its vocabulary (cell types, structures, states) and claims: genes that mark a term, in a context, each resting on a paper. One per project; its schema: `cell_type_annotation/schemas/markers.schema.json`. How to build and extend it: `references/marker_file.md` |
+| `results/annotation/<level>.yaml` in the task | one file per level: its splits, its calls (clusters, label, the genes and other evidence they rest on, the alternatives and why not), and the reasons for any question mark. The single source of the level's labels; schema: `cell_type_annotation/schemas/level.schema.json` |
+
+Read the schemas' descriptions: they define each field. A complete example on PBMC 3k: `examples/`.
+
+```python
+from cell_type_annotation import level, markers, split
+
+vocab = markers.read("resources/markers.yaml")                    # schema and references checked
+markers.claims(vocab, term="T cell")                             # the claims for a term, with context and refs
+call = level.draft(adata, adata.obs["leiden"], {"clusters": ["0", "3"], "label": "T cell",
+                   "markers": {"T cell": ["CD3D"]}})             # fills in cells and the numbers, for the file
+labels = level.apply(adata, "leiden", paths, vocab)              # splits and labels of all levels so far, per cell
+statements = level.check(adata, labels, paths[-1], vocab)        # fails on any mismatch; the table for the review
+level.nesting(labels, vocab)                                     # clusters whose labels do not nest across levels
+```
+
+Every number in a level file is the share of a cluster's cells with at least one count of the gene, in percent,
+rounded; `check` recomputes it, so a file cannot go stale.
 
 ## Principles
 
-- **Two gates** (`references/methodology.md` §2):
-  - **A.** The user signs off the assumptions ledger before the first label exists, and every materially new
-    assumption after.
-  - **B.** A justified `Unknown` is a result, not a failure.
-- **Every automated call is a hypothesis.** Run exactly one routed cross-check per level, and a second only to break
-  a tie. Flag disagreement; never overwrite with it. A bigger model earns one more opinion, not more authority.
-- **Two axes.** A cluster has a type and a state (`normal`, `low-quality`, `cycling`, `doublet`, ...). A cycling
-  cluster keeps its type.
-- **Panel-aware.** An off-panel gene is unmeasured, never negative evidence.
-- **Alert, don't fix.**
-  - In scope: computing QC metrics and a cell-cycle score, and sub-clustering.
-  - Out of scope: normalization, batch correction, doublet detection.
-- **Interactive by default.** A non-interactive run is an explicit opt-in with the gates' answers supplied up front;
-  gaps still stop it (`references/methodology.md` §2).
-- **Keep the user oriented.** At each stage and level, say where you are, what comes next, and what will be slow.
+- **One level at a time**, coarse to fine; one deliverable and one pull request per level. A finer level may correct
+  a coarser one: update the coarser level's file, without a new review. Labels are written back to the shared object
+  once, after the last level is settled.
+- **A label is a term of the marker file**, with a state in parentheses where the state defines the cluster. A level's
+  label names what the level adds; a cell's identity is the combination across levels. Where uncertain, the coarser
+  term.
+- **A claim holds only in its context**, the cell types and structures it lists. Where a cluster carries a marker whose
+  claim holds in another context: check the cluster's earlier labels, which may be wrong; look for a paper that
+  extends the claim, and extend the file; failing both, make the call only as uncertain.
+- **A question mark** means weak markers of the label, a claim out of scope, or an open alternative; never the size of
+  a cluster alone. Add no mechanical rule that multiplies question marks without asking the user.
+- **External evidence is a lead**, confirmed or rejected with the marker genes of the data. Where the markers decide, a
+  mapped label is a lead; where they do not, it is evidence, cited in the level file like a gene. It never overrides
+  the markers. Before using a yardstick derived from a reference, test it on clusters the markers already place.
+- **Say where each piece of evidence comes from**: the marker file, a paper, a reference atlas, an analysis of this data.
+- **The condition is never evidence.** Once a level is done, its split by condition may be looked at as validation.
+- **An answer about a gene from a language model is a lead.** It enters the files only once a paper is read and quoted.
+  Report a paper that cannot be read to the user at once, with its DOI.
+- **Targeted panels:** a gene not on the panel is unmeasured, never absent. Where the marker file's genes are missing,
+  look for a measured gene that follows them in a suitable reference, or state that the term cannot be called.
+- **Bring the user decisions one at a time**, the ones that close a level. When evidence conflicts, as it often does in
+  biology, the user decides.
 
-| File | Covers |
-| --- | --- |
-| `references/methodology.md` | gates, termination, cards, sub-clustering, state axis, critics, panel rules |
-| `references/method_selection.md` | the routing table (generated from code), why, and a recipe per cross-check |
-| `references/marker_tools.md` | between-cluster DE, sibling margins, the curated panel, scores, QC, figures |
-| `references/knowledge_sources.md` | the MCPs, Cell Ontology, atlases, the order to consult |
+## Start
 
-## What the task directory holds
+1. **Collect what you need**, from the context or the user: the biological system and its state; the technology
+   (sequencing or imaging, a targeted or unbiased panel); the developmental timing where relevant; perturbations; the
+   clustering to start from; the levels the user wants (what each adds, e.g. cell type, then region); the vocabulary.
+2. **The marker file:** find the project's (its `AGENTS.md` or `CLAUDE.md` may name it). If there is none, suggest
+   creating one (`references/marker_file.md`), seeded with the terms of the first level.
+3. **External sources:** go over `references/approaches.md` for the system at hand and decide with the user which one
+   or two to use, e.g. a closely related atlas to map to. Mapped labels become columns of `obs`.
 
-| file | written in | holds |
-| --- | --- | --- |
-| `reports/plan.md` | stages 1-2 | the data, keys, assay and biology as confirmed; covariates; panel capability; hierarchy and vocabulary; routing result |
-| `results/markers.csv` | 2, 3 | signed, sourced curated markers (`read_markers`) |
-| `reports/assumptions.md` | 3 | the Gate A ledger, one block per level, with its sign-off |
-| `results/<table>_<level>.csv` | 3 | evidence: markers, sibling margins, panel detection, negative flags, panel gate, cross-check, QC deviation, confidence |
-| `results/labels_<level>.csv` | 3 | the call and its reasoning (`LABEL_COLUMNS`): the single source of truth |
-| `reports/<level>.md` | 3 | `render_level`: overview, open problems, one card per cluster |
-| `figures/` | 3-4 | quick scanpy plots; the final hierarchy PDF |
+## Each level
 
-Resuming: read the task README, `plan.md`, `assumptions.md`, the latest labels table and report; continue from there.
+1. **Markers:** for each cluster, the claims of the marker file in its context (its labels from coarser levels), and
+   the share of its cells with each gene.
+2. **Differential expression** (scanpy, Wilcoxon) for clusters the markers leave ambiguous; go over the genes that come
+   out. A gene the data suggest and no paper backs is reported, not used.
+3. **Split** a cluster that holds mixed identities, i.e. markers of two labels each in a part of its cells:
+   Leiden on its own cells (all variable genes, or genes informative for the split), or along the expression of one or
+   more markers. Record the split, with its reason, in the level file; `apply` reruns it, and the parts keep the labels
+   of earlier levels.
+4. **Write the level file:** a call per set of clusters with one label and one reason; `draft` fills in the numbers.
+   Give the level's `rule` in words. Then `apply` and `check`, which fails on any mismatch.
+5. **The marker file:** new evidence, a paper read and quoted, is a proposed change to the file; make it with the
+   user's agreement, or ask whoever owns the file.
+6. **The deliverable**, as the user defined it for the level, e.g. a figure of the labels and the evidence per
+   cluster, showing the genes the calls name.
+7. **Review**, once (`references/review.md`). Then the pull request, and the user's sign-off.
 
-## Workflow
+## Finish
 
-At the start, give the user the map: scene-setting, plan, then level by level with a sign-off and a report each,
-and nothing written to their object until the end.
-
-### 1. Scene-setting
-1. **Tooling gate:** the `knowledgebase` MCP is required: stop and ask for it if missing. `zotero` is preferred.
-   Check both respond (`references/knowledge_sources.md`).
-2. **Inspect** the working object without loading it whole (`obs`, `var`, `obsm` keys, layer stats).
-3. **Confirm with the user**, pre-filled from the inspection, in two or three batched AskUserQuestion rounds:
-   - the cluster key, the embedding to use everywhere, the plotting embedding, and the spatial coordinates;
-   - which layer is counts and which is log-normalized (ask, never infer);
-   - assay and platform, and for a targeted panel its size;
-   - organism, tissue, stage (adult / developmental / organoid) and state (normal / disease / tumour). Stage and
-     state cannot be probed from the data;
-   - the covariates to show composition over;
-   - the label vocabulary (a paper's labels, an ontology, or a free hierarchy with per-level meaning), with CL ids;
-   - references: path, label columns, counts or not, gene ids;
-   - the write-back key stem.
-4. **Hard stop on normalization:** `normalization_fingerprint(X_lognorm)`. If it is not `ok`, stop: markers on
-   mis-normalized data track depth, not identity. Show the verdict; the user fixes the layer or confirms a
-   non-standard normalization.
-5. **Gene ids:** markers are symbols. For Ensembl `var_names`, switch them in memory to a symbol column
-   (`feature_name`, ...; `var_names_make_unique()`) before QC and markers. Without one, map the marker genes via the
-   knowledgebase MCP (`bc_get_ensembl_id_from_gene_symbol`).
-6. **QC and cell cycle**, if absent, computed in memory (`references/marker_tools.md`).
-7. Write `reports/plan.md`. For a targeted panel, add which expected identities it cannot resolve, because their
-   canonical markers are off-panel.
-
-### 2. Plan
-1. Gather priors in the order of `references/knowledge_sources.md`, and write them to `results/markers.csv` with
-   sources.
-2. Route the cross-check: `routing.evaluate(...)` (`references/method_selection.md`). Record the ranked result.
-3. Draft the hierarchy and each level's meaning. Present the plan.
-
-### 3. Each level, top-down, within each parent group
-Orient the user each time: "L2 within Neuron: 9 clusters, ~120k cells; scores, one cross-check, the ledger, then a
-report."
-1. **Markers:** curate this level's candidates in `results/markers.csv`, including negatives. Run `panel_gate`;
-   an uncallable candidate contributes to `Unknown`.
-2. **Evidence**, into `results/` (`references/marker_tools.md`):
-   - within-parent `rank_genes_groups` and `filter_rank_genes_groups`;
-   - `hierarchy_markers` sibling margins;
-   - panel detection and `negative_marker_flags`;
-   - scores;
-   - `qc_deviation`.
-3. **Cross-check:** the routed method's recipe, summarized with `prediction_summary`. Its caveat goes into the cards.
-4. **Gate A:** append the level to `reports/assumptions.md` and get the sign-off (`references/methodology.md` §2).
-5. **Assign** by filling `results/labels_<level>.csv`:
-   - normalize the label to a CL id and set the state;
-   - for mutually exclusive co-expression, sub-cluster once and recurse;
-   - investigate before `Unknown`;
-   - calibrate the confidence against `confidence_proxy`.
-6. **Critics:** independent subagents read the raw tables, re-derive the markers, fetch an external competing
-   hypothesis, and check the label against its parent path. Reconcile; take conflicts you cannot resolve to the user
-   (`references/methodology.md` §7).
-7. **Report:** `render_level(...)` to `reports/<level>.md`; `check_level(labels, clusters)` must return nothing.
-   Make quick scanpy plots of the level. Plots beyond the skill's (a trajectory, an old-vs-new comparison) go in a
-   report of their own, never into `reports/<level>.md`. Present the flagged clusters and pause: the user approves descending, and
-   into which groups. If more than half the clusters are `Unknown`, consult the user first.
-
-### 4. Finish
-1. **CL ids:** run `bc_get_term_details` on every `cl_id`: it exists, is current, and fits the label. Reconcile with
-   the user.
-2. **Write-back**, following analysis-workflow:
-   - one categorical `obs` column per level, keyed `<stem>_L<n>_<version>`, plus `_state` and `_cl_id` companions,
-     and any sub-cluster key;
-   - every level covers every cell: a group not refined at a level carries its parent's label down;
-   - colours in `uns["<key>_colors"]`;
-   - `build_hierarchy` over the level keys is the nesting check;
-   - `commit_adata` dry run, the user's sign-off on that diff, then `yes=True`.
-3. **Figure:** the annotation hierarchy, made with sci-figures: `display_markers` picks the canonical markers per
-   node, and `pl.annotation_hierarchy` draws them (`references/marker_tools.md`).
-4. **README:**
-   - inputs and the routed method;
-   - the write-back keys;
-   - which critic objections were declined, and why;
-   - anything still provisional.
+After the last level: `nesting` lists every cluster whose labels do not nest across levels; resolve each with the
+user. A term that cuts across the others of its tree, such as the dorso-ventral plates of the neural tube, carries
+`crosses: true` in the marker file. Then write the labels back, once.

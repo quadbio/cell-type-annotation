@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/quadbio/cell-type-annotation/main/src/cell_type_annotation/schemas/level.schema.json
+# Level 1 of the example annotation of PBMC 3k; its clusters are the codes of the data set's `louvain` key.
+
+vocabulary: skills/cell-type-annotation/examples/markers.yaml
+adds: the broad cell type
+terms: cell_types
+rule: >-
+  The cell type whose markers are in most of the cluster's cells. CD3D in most cells is T cell, even with NKG7,
+  which cytotoxic T cells have too; NKG7 without CD3D is NK cell.
+
+calls:
+  - clusters: ["0", "3"]
+    cells:    [1144, 316]
+    label: T cell
+    markers:
+      T cell:
+        CD3D: [  87,  88]
+      NK cell:
+        NKG7: [  14,  91]
+    alternatives:
+      NK cell:
+        ruled_out: CD3D is in most cells of both clusters; the NKG7 of cluster 3 marks activated cytotoxic T cells too.
+
+  - clusters: ["4"]
+    cells:    [154]
+    label: NK cell
+    markers:
+      NK cell:
+        NKG7: [100]
+    lacks:
+      T cell:
+        CD3D: [ 12]
+
+  - clusters: ["2"]
+    cells:    [342]
+    label: B cell
+    markers:
+      B cell:
+        CD79A: [94]
+
+  - clusters: ["1", "5", "6"]
+    cells:    [480, 150, 37]
+    label: Myeloid cell
+    markers:
+      Myeloid cell:
+        S100A8: [98,  48,  46]
+        S100A9: [100, 87,  70]
+
+  - clusters: ["7"]
+    cells:    [15]
+    label: Megakaryocyte
+    markers:
+      Megakaryocyte:
+        PF4: [100]

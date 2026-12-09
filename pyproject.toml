@@ -4,7 +4,7 @@ requires = [ "hatchling" ]
 
 [project]
 name = "cell-type-annotation"
-description = "Method routing, evidence checks, label hierarchies and reports for evidence-driven cell-type annotation."
+description = "Marker files and per-level annotation files for cluster annotation: read, check, apply; split clusters."
 readme = "README.md"
 license = "MIT"
 authors = [ { name = "quadbio" } ]
@@ -16,7 +16,7 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
 ]
 dynamic = [ "version" ]
-dependencies = [ "anndata>=0.12", "matplotlib>=3.8", "numpy>=2", "pandas>=2", "scipy" ]
+dependencies = [ "anndata>=0.12", "igraph", "jsonschema>=4.18", "numpy>=2", "pandas>=2.1", "pyyaml", "scanpy>=1.11" ]
 urls.Source = "https://github.com/quadbio/cell-type-annotation"
 
 [dependency-groups]
@@ -45,4 +45,5 @@ lint.pydocstyle.convention = "numpy"
 
 [tool.pytest]
 ini_options.testpaths = [ "tests" ]
+ini_options.pythonpath = [ "tests" ]
 ini_options.addopts = [ "--import-mode=importlib" ]
