@@ -28,7 +28,7 @@ environment's. This skill works without them; recommend installing them if missi
 | file | holds |
 | --- | --- |
 | the project's marker file | its vocabulary (cell types, structures, states) and claims: genes that mark a term, in a context, each resting on a paper. One per project; its schema: `cell_type_annotation/schemas/markers.schema.json`. How to build and extend it: `references/marker_file.md` |
-| `results/annotation/markers.yaml` in the task, where needed | the task's local marker file: it `extends` the project's and holds only what this task adds (terms, combined terms, claims for genes of a targeted panel) or `excludes`, each with its reason. Never a copy |
+| `results/annotation/markers.yaml` in the task, where needed | the task's local marker file: it `extends` the project's and holds only what this task adds (terms, claims for genes of a targeted panel) or `excludes`, each with its reason. Never a copy |
 | `results/annotation/<level>.yaml` in the task | one file per level: its splits, its calls (clusters, label, the genes and other evidence they rest on, the alternatives and why not), and the reasons for any question mark. The single source of the level's labels; schema: `cell_type_annotation/schemas/level.schema.json` |
 
 Read the schemas' descriptions: they define each field. A complete example on PBMC 3k: `examples/`.
@@ -56,7 +56,7 @@ rounded; `check` recomputes it, so a file cannot go stale.
 - **A label is a term of the marker file**, with a state in parentheses where the state defines the cluster. A level's
   label names what the level adds; a cell's identity is the combination across levels. Where uncertain, the coarser
   term, or a combined term: cells clearly of the midbrain or the hindbrain, but not of the forebrain, are
-  Midbrain/Hindbrain, a term of the task's local marker file with `any_of: [Midbrain, Hindbrain]`.
+  Midbrain/Hindbrain, a term with `any_of: [Midbrain, Hindbrain]` in the project's or the task's marker file.
 - **The project's marker file is used flexibly, and explicitly.** A task adds or excludes what it needs in its local
   marker file, with a reason; it never copies the project's file.
 - **A claim holds only in its context**, the cell types and structures it lists. Where a cluster carries a marker whose

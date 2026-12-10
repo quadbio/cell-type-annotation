@@ -13,7 +13,9 @@ and name the file in the project's `AGENTS.md` or `CLAUDE.md`.
   (where it comes from; Uberon ids, parent `part_of`) and `states` (what it is doing: cycling, stressed, low quality;
   GO or PATO ids where they fit). Look ids up with the knowledgebase MCP's ontology tools; `null` where the ontology
   has no term. A term that combines with any other of its tree, such as a dorso-ventral plate with any region of the
-  neural tube, carries `crosses: true`.
+  neural tube, carries `crosses: true`. A combined term (`any_of`) stands for cells clearly of one of several terms
+  of its tree, not decided which, e.g. Midbrain/Hindbrain; it is related to whatever one of them is, in scope and in
+  the nesting across levels. Put it in the project's file where several tasks need it, else in the task's.
 - **`definition`**, for a term once an annotation needs one: what a cell must show to get the label, in any assay.
 - **Claims** (`markers`): the gene is higher in cells of `marks` than in the others, among cells of the
   `in_cell_types` and `in_structures` given. A claim that holds only within a context says so; a gene that marks
@@ -50,8 +52,6 @@ excludes:
   - {gene: PAX6, marks: Diencephalon, why: its probe detects nothing in this run}
 ```
 
-- **Combined terms** (`any_of`): cells clearly of one of the terms, not decided which. Such a term is related to
-  whatever one of its members is, in scope and in the nesting check across levels.
 - **Panel genes:** a claim for a gene that stands in for an unmeasured gene rests on an analysis of data suited to the
   question (`proxy_for`, `analysis`); weigh each dataset's limits. Where the evidence is thin, say that the term cannot
   be called on this panel.

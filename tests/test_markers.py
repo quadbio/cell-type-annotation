@@ -131,3 +131,10 @@ def test_combined_term(repo, write):
     assert mk.related(merged, "Head/Tail", "Head")
     assert mk.related(merged, "Body", "Head/Tail")
     assert not mk.related(merged, "Head/Tail", "Dorsal")
+
+
+def test_combined_term_in_the_project_file(write):
+    content = copy.deepcopy(MARKERS)
+    content["structures"]["Head/Tail"] = {"id": None, "part_of": "Body", "any_of": ["Head", "Tail"]}
+    markers = mk.read(write("markers.yaml", content))
+    assert mk.related(markers, "Head/Tail", "Tail")

@@ -82,7 +82,7 @@
                     "type": "boolean"
                 },
                 "any_of": {
-                    "description": "A combined term: one of these terms of the same section, not decided which, e.g. Midbrain/Hindbrain for cells clearly of one of the two. It is related to whatever one of them is related to. Usually defined in a task's local file.",
+                    "description": "A combined term: one of these terms of the same section, not decided which, e.g. Midbrain/Hindbrain for cells clearly of one of the two. It is related to whatever one of them is related to.",
                     "type": "array",
                     "items": { "type": "string" },
                     "minItems": 2,
