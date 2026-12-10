@@ -43,12 +43,13 @@ one), and read each tool's documentation before using it.
 - **The knowledgebase MCP** ([BioContextAI](https://github.com/biocontext-ai/knowledgebase-mcp)): Cell Ontology and
   Uberon terms (ontology tools), PanglaoDB markers (broad, shallow, frozen about 2020: a coarse prior), Human Protein
   Atlas, Europe PMC full text, gene id conversion.
-- **[HuBMAP Human Reference Atlas](https://humanatlas.io/)**: the ASCT+B tables, per human organ, list anatomical
-  structures, their cell types and the biomarkers of each, with Uberon and CL ids and references (Börner et al., Nat
-  Cell Biol 2021). A source of vocabulary and of papers to read for claims; adult, healthy tissue.
-- **[Allen Brain Cell Atlas](https://portal.brain-map.org/atlases-and-data/bkp/abc-atlas)**: whole-brain taxonomies
-  of mouse (Yao et al., Nature 2023) and human, with their marker genes; brain only. **MapMyCells** maps a query to
-  them, including a targeted panel (Cell Rep Methods 2026).
+- **[HuBMAP Data Portal](https://portal.hubmapconsortium.org/)**: sequencing and spatial datasets of healthy adult
+  human organs, to build a reference from; check how each was annotated. Its
+  [ASCT+B tables](https://humanatlas.io/asctb-tables) list each organ's structures, cell types and their biomarkers,
+  with ontology ids and references: a source of vocabulary and of papers to read for claims.
+- **[Allen Brain Cell Atlas](https://portal.brain-map.org/atlases-and-data/bkp/abc-atlas)**: the data and taxonomies
+  of whole mouse and human brain, with their marker genes; brain only. MapMyCells maps a query onto them, a targeted
+  panel included.
 - **Literature:** the user's Zotero library first, then Europe PMC. CellMarker 2.0 is a broad table of markers with
   their PubMed ids, a place to find papers to read.
 
