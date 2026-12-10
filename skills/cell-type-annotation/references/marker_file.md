@@ -30,6 +30,35 @@ and name the file in the project's `AGENTS.md` or `CLAUDE.md`.
 - An answer about a gene from a language model is a lead, never a reference. Look in the user's Zotero library first,
   then Europe PMC. Report a paper that matters and cannot be read to the user at once, with its DOI.
 
+## A task's local file
+
+A task that needs what the project's file does not hold, or must not use some of it, keeps a local marker file in
+its `results/annotation/`, next to its level files, and points their `vocabulary` at it. It holds only the
+differences, each explicit:
+
+```yaml
+extends: resources/markers.yaml      # the project's file, from the repository root
+scope: a 500-gene imaging panel
+structures:
+  Midbrain/Hindbrain: {id: null, part_of: Neural tube, any_of: [Midbrain, Hindbrain]}
+markers:
+  - gene: GENE1
+    marks: Hindbrain
+    proxy_for: HOXB2                 # not on the panel
+    analysis: {script: scripts/proxies.py, result: results/proxies.csv, finding: GENE1 follows HOXB2 across regions in the reference}
+excludes:
+  - {gene: PAX6, marks: Diencephalon, why: its probe detects nothing in this run}
+```
+
+- **Combined terms** (`any_of`): cells clearly of one of the terms, not decided which. Such a term is related to
+  whatever one of its members is, in scope and in the nesting check across levels.
+- **Panel genes:** a claim for a gene that stands in for an unmeasured gene rests on an analysis of data suited to the
+  question (`proxy_for`, `analysis`); weigh each dataset's limits. Where the evidence is thin, say that the term cannot
+  be called on this panel.
+- **Exclusions** remove a project claim for this task, with the reason.
+- A local file extends the project's file only, never another local file, and repeats none of its terms, references
+  or claims; reading it fails otherwise. What proves useful beyond the task is proposed for the project's file.
+
 ## Changing it
 
 An annotation may deviate from the file, with a reason, and usually with a change to it: a claim added or put in its

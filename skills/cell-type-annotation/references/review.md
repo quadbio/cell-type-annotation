@@ -32,6 +32,9 @@ Do two checks, in this order.
      where it, and not a marker, carries the label?
    - Each entry under analyses: read the script and the result (SCRIPTS). Does the script do
      what the finding says, and does the result show it?
+   - Each entry under against: a departure the user decided on. Do not report it as a finding;
+     report only where it misstates the evidence it departs from, or where a call departs from
+     the evidence or the rule without such an entry.
    - The level's rule: apply each bar it states to every cluster of every call. Report each
      cluster the rule would label otherwise, and each bar the calls apply that the rule does
      not state.
@@ -46,7 +49,8 @@ Do two checks, in this order.
    - Does MARKER_FILE hold claims for the label, or for a term the call rules out, that the call
      does not name and that would change the picture (STATEMENTS, `uncited`)?
    - Evidence presented as coming from the marker file that comes from elsewhere, e.g. a reference
-     atlas.
+     atlas. A claim of the task's local file (STATEMENTS, source) that stands in for a gene
+     (proxy_for): does its analysis show what it says?
    - For each DOI under literature, read its quotes in QUOTES. Do they carry what the call uses
      them for?
 

@@ -196,7 +196,9 @@ def _claim_columns(claims: list[dict]) -> dict:
     return {
         "claim_cell_types": "; ".join(sorted({", ".join(m.get("in_cell_types", [])) for m in claims})),
         "claim_structures": "; ".join(sorted({", ".join(m.get("in_structures", [])) for m in claims})),
-        "refs": ", ".join(sorted({r for m in claims for r in m["refs"]})),
+        "refs": ", ".join(sorted({r for m in claims for r in m.get("refs", [])})),
+        "proxy_for": ", ".join(sorted({m["proxy_for"] for m in claims if "proxy_for" in m})),
+        "source": ", ".join(sorted({"local" if m.get("local") else "central" for m in claims})),
     }
 
 
@@ -247,8 +249,9 @@ def check(
     Returns
     -------
     The statements table a reviewer reads: per call and cluster, every gene and observation the call states, with
-    the claims behind a gene and whether the cluster is within their scope; and, as ``uncited``, the claims for the
-    label the call does not name, with the share of cells that have the gene (empty where it is not measured).
+    the claims behind a gene, whether they come from the central or a local marker file, and whether the cluster is
+    within their scope; each departure the call records (``against``); and, as ``uncited``, the claims for the label
+    the call does not name, with the share of cells that have the gene (empty where it is not measured).
 
     Raises
     ------
@@ -281,8 +284,9 @@ def check(
             errors.append(f"{where}: cells: {cells}")
         alternatives = call.get("alternatives", {})
         context = {
-            c: {a for t in per_cluster.loc[c] for a in mk.above(markers, t)} for c in clusters
-        }  # the cluster's labels so far, and the terms above them
+            c: {a for t in per_cluster.loc[c] for m in [t, *mk.members(markers, t)] for a in mk.above(markers, m)}
+            for c in clusters
+        }  # the cluster's labels so far, the members of a combined one, and the terms above them
         base = {"level": level, "call": i + 1, "label": name(call)}
         for block in ("markers", "lacks"):
             for t, by_gene in call.get(block, {}).items():
@@ -291,6 +295,7 @@ def check(
                     "lacks" if block == "lacks"
                     else "the label" if t == label
                     else "above the label" if t in mk.above(markers, label)
+                    else "a member of the label" if t in mk.members(markers, label)
                     else "below the label" if supports
                     else "the state" if t == call.get("state")
                     else f"alternative, {next(iter(alternatives[t])).replace('_', ' ')}"
@@ -332,6 +337,12 @@ def check(
                     }
                     for c, v in zip(clusters, actual, strict=True)
                 ]  # fmt: skip
+        rows += [
+            base | {"cluster": c, "cells": int(sizes[c]), "statement": "against", "evidence": a["evidence"],
+                    "relation": f"{a['why']} ({a['by']}, {a['date']})"}
+            for a in call.get("against", [])
+            for c in clusters
+        ]  # fmt: skip
         cited_genes = set(call.get("markers", {}).get(label, {}))
         rest = sorted({m["gene"] for m in markers["markers"] if m["marks"] == label} - cited_genes)
         shares = _shares(detected[[g for g in rest if g in detected]], cluster, clusters) if rest else None

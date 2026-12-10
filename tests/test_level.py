@@ -176,3 +176,37 @@ def test_nesting(adata, markers, write):
         ("1", "Head", "Tail"),
         ("1", "Head", "Tail"),
     ]
+
+
+def test_against_and_combined_labels(adata, write, tmp_path):
+    (tmp_path / ".git").mkdir()
+    write("central.yaml", MARKERS)
+    local = {
+        "extends": "central.yaml",
+        "scope": "toy",
+        "structures": {"Head/Tail": {"id": None, "part_of": "Body", "any_of": ["Head", "Tail"]}},
+    }
+    markers = mk.read(write("markers.yaml", local))
+    against = {"evidence": "CD8A marks the head", "why": "the tail lies next to it", "by": "M", "date": "2026-12-10"}
+    part = {
+        "vocabulary": "markers.yaml",
+        "adds": "the body part",
+        "terms": "structures",
+        "follows": "L1",
+        "calls": [
+            {
+                "clusters": ["1"],
+                "cells": [30],
+                "label": "Head/Tail",
+                "markers": {"Head": {"CD8A": [90]}},
+                "against": [against],
+            }
+        ],
+    }
+    paths, labels = _labels(adata, markers, write, l1(), part)
+    statements = lv.check(adata, labels, paths[1], markers).set_index("statement")
+    assert statements.loc["markers", "relation"] == "a member of the label"
+    assert statements.loc["against", "relation"] == "the tail lies next to it (M, 2026-12-10)"
+    labels["L3"] = labels["cluster"].map({"0": "Head", "1": "Tail", "2": "Head", "3": "Body"})
+    labels["L4"] = labels["cluster"].map({"0": "Head", "1": "Dorsal", "2": "Head", "3": "Body"})
+    assert lv.nesting(labels, markers).empty  # Head/Tail nests with Tail; Dorsal crosses

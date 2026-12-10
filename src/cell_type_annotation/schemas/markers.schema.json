@@ -2,14 +2,34 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$id": "https://raw.githubusercontent.com/quadbio/cell-type-annotation/main/src/cell_type_annotation/schemas/markers.schema.json",
     "title": "Marker file",
-    "description": "A project's marker genes: one file per project, the source of truth for the labels an annotation may use and the genes they rest on. A cell's label is one cell type, optionally located in one or more structures and carrying a state. Every claim rests on a paper that was read; atlas expression alone does not count, and genes without clear evidence are left out. The quotes behind each claim are kept with the task that added it.",
+    "description": "A project's marker genes: one file per project, the source of truth for the labels an annotation may use and the genes they rest on. A cell's label is one cell type, optionally located in one or more structures and carrying a state. Every claim rests on a paper that was read; atlas expression alone does not count, and genes without clear evidence are left out. The quotes behind each claim are kept with the task that added it. A task may keep a local file that `extends` the project's: it adds terms, claims and references, and `excludes` claims of the project's file, each with its reason; it repeats nothing the project's file holds.",
     "type": "object",
-    "required": ["scope", "cell_types", "references", "markers"],
+    "required": ["scope"],
+    "if": { "not": { "required": ["extends"] } },
+    "then": { "required": ["cell_types", "references", "markers"] },
     "additionalProperties": false,
     "properties": {
         "scope": {
-            "description": "What the claims were read for: species, system, stage and technology, e.g. 'human, first-trimester brain and neural organoids, to about week 10; scRNA-seq and targeted imaging panels'. A claim is used outside this scope only with a reason.",
+            "description": "What the claims were read for: species, system, stage and technology, e.g. 'human, first-trimester brain and neural organoids, to about week 10; scRNA-seq and targeted imaging panels'.  In a local file, what the task adds, e.g. 'a 500-gene imaging panel'. A claim is used outside its scope only with a reason.",
             "type": "string"
+        },
+        "extends": {
+            "description": "Only in a local file: path of the project's marker file, from the repository root. The local file's terms, claims and references are added to it.",
+            "type": "string"
+        },
+        "excludes": {
+            "description": "Only in a local file: claims of the project's file this task does not use (all claims of the gene for the term), each with its reason.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["gene", "marks", "why"],
+                "additionalProperties": false,
+                "properties": {
+                    "gene": { "type": "string" },
+                    "marks": { "type": "string" },
+                    "why": { "type": "string" }
+                }
+            }
         },
         "cell_types": {
             "description": "What a cell is. Keys are the project's names; `is_a` names the parent type. IDs from the Cell Ontology (CL).",
@@ -61,6 +81,13 @@
                     "description": "The term cuts across the others of its tree, so a cell may carry it together with any of them: e.g. the dorso-ventral plates, which run along the whole neural tube. Labels across levels must nest unless exactly one of them crosses.",
                     "type": "boolean"
                 },
+                "any_of": {
+                    "description": "A combined term: one of these terms of the same section, not decided which, e.g. Midbrain/Hindbrain for cells clearly of one of the two. It is related to whatever one of them is related to. Usually defined in a task's local file.",
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 2,
+                    "uniqueItems": true
+                },
                 "aliases": {
                     "description": "Names other atlases or annotations use for the same term.",
                     "type": "array",
@@ -101,8 +128,10 @@
             }
         },
         "marker": {
+            "description": "A claim rests on papers (`refs`) or, for a gene that stands in for an unmeasured gene on a targeted panel, on an analysis (`proxy_for` and `analysis`).",
             "type": "object",
-            "required": ["gene", "marks", "refs"],
+            "required": ["gene", "marks"],
+            "oneOf": [{ "required": ["refs"] }, { "required": ["proxy_for", "analysis"] }],
             "additionalProperties": false,
             "properties": {
                 "gene": {
@@ -134,6 +163,22 @@
                     "items": { "type": "string" },
                     "minItems": 1,
                     "uniqueItems": true
+                },
+                "proxy_for": {
+                    "description": "The gene of a claim for the same term that this gene stands in for, where that gene is not measured.",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]*$"
+                },
+                "analysis": {
+                    "description": "The analysis showing that the gene follows `proxy_for` across the terms in question, in data suited to it: a script, its result, and what the result shows.",
+                    "type": "object",
+                    "required": ["script", "result", "finding"],
+                    "additionalProperties": false,
+                    "properties": {
+                        "script": { "type": "string" },
+                        "result": { "type": "string" },
+                        "finding": { "type": "string" }
+                    }
                 }
             }
         }

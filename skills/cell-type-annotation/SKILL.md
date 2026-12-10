@@ -28,6 +28,7 @@ environment's. This skill works without them; recommend installing them if missi
 | file | holds |
 | --- | --- |
 | the project's marker file | its vocabulary (cell types, structures, states) and claims: genes that mark a term, in a context, each resting on a paper. One per project; its schema: `cell_type_annotation/schemas/markers.schema.json`. How to build and extend it: `references/marker_file.md` |
+| `results/annotation/markers.yaml` in the task, where needed | the task's local marker file: it `extends` the project's and holds only what this task adds (terms, combined terms, claims for genes of a targeted panel) or `excludes`, each with its reason. Never a copy |
 | `results/annotation/<level>.yaml` in the task | one file per level: its splits, its calls (clusters, label, the genes and other evidence they rest on, the alternatives and why not), and the reasons for any question mark. The single source of the level's labels; schema: `cell_type_annotation/schemas/level.schema.json` |
 
 Read the schemas' descriptions: they define each field. A complete example on PBMC 3k: `examples/`.
@@ -54,7 +55,10 @@ rounded; `check` recomputes it, so a file cannot go stale.
   once, after the last level is settled.
 - **A label is a term of the marker file**, with a state in parentheses where the state defines the cluster. A level's
   label names what the level adds; a cell's identity is the combination across levels. Where uncertain, the coarser
-  term.
+  term, or a combined term: cells clearly of the midbrain or the hindbrain, but not of the forebrain, are
+  Midbrain/Hindbrain, a term of the task's local marker file with `any_of: [Midbrain, Hindbrain]`.
+- **The project's marker file is used flexibly, and explicitly.** A task adds or excludes what it needs in its local
+  marker file, with a reason; it never copies the project's file.
 - **A claim holds only in its context**, the cell types and structures it lists. Where a cluster carries a marker whose
   claim holds in another context: check the cluster's earlier labels, which may be wrong; look for a paper that
   extends the claim, and extend the file; failing both, make the call with a question mark.
@@ -69,9 +73,13 @@ rounded; `check` recomputes it, so a file cannot go stale.
 - **An answer about a gene from a language model is a lead.** It enters the files only once a paper is read and quoted.
   Report a paper that cannot be read to the user at once, with its DOI.
 - **Targeted panels:** a gene not on the panel is unmeasured, never absent. Where the marker file's genes are missing,
-  look for a measured gene that follows them in a suitable reference, or state that the term cannot be called.
+  look for a measured gene that follows them in a suitable reference, and add it to the task's local marker file as
+  `proxy_for` the missing gene, with that analysis; or state that the term cannot be called.
 - **Bring the user decisions one at a time**, the ones that close a level. When evidence conflicts, as it often does in
   biology, the user decides.
+- **A decision may go partly against the recorded evidence.** Never make the evidence fit the decision: keep the
+  evidence as it is and record the departure under the call's `against`, with what speaks against it, why it was
+  decided so, by whom and when. The same holds for a call that departs from the level's rule.
 
 ## Start
 

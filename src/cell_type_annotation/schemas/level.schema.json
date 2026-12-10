@@ -223,6 +223,22 @@
                     "minItems": 1,
                     "uniqueItems": true
                 },
+                "against": {
+                    "description": "Where the call goes partly against the recorded evidence or against the level's `rule`, decided anyway: what speaks against it, why it was decided so, and by whom. The evidence stays as it is; the departure is stated beside it.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "required": ["evidence", "why", "by", "date"],
+                        "additionalProperties": false,
+                        "properties": {
+                            "evidence": { "description": "What speaks against the call: a field, a rule, a result.", "type": "string" },
+                            "why": { "description": "Why the call stands nonetheless.", "type": "string" },
+                            "by": { "description": "Who decided: the user, or the agent with the user.", "type": "string" },
+                            "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+                        }
+                    }
+                },
                 "uncertain": {
                     "description": "Why the call carries a question mark: a case the annotator judges uncertain and wants to discuss with the user. weak_markers: the label's own markers are in few cells or missing. out_of_scope: a claim the label rests on holds in another context. competing: an alternative is open. The rationale says which clusters, where they differ. The size of a cluster is no reason by itself.",
                     "type": "array",

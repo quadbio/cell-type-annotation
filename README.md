@@ -7,8 +7,8 @@ leads. Every label rests on evidence a reader can check.
 | Part | What it does |
 | --- | --- |
 | `skills/cell-type-annotation/` | the guidance: principles, the per-level workflow, the level review, and an overview of annotation approaches, packages and resources with their caveats |
-| a project marker file | the project's vocabulary (cell types, structures, states) and its marker-gene claims, each resting on a paper; one per project, format defined here |
-| one annotation file per level | each call: clusters, label, the genes and other evidence it rests on, the alternatives and why not, the reasons for a question mark |
+| a project marker file | the project's vocabulary (cell types, structures, states) and its marker-gene claims, each resting on a paper; one per project, format defined here. A task may extend it, explicitly, in a local file |
+| one annotation file per level | each call: clusters, label, the genes and other evidence it rests on, the alternatives and why not, departures from the evidence decided anyway, the reasons for a question mark |
 | `src/cell_type_annotation/` | the two schemas; reading and checking both files against each other and the data; applying splits and labels; drafting a call's numbers; splitting a cluster; the nesting check across levels |
 
 An example of both files on PBMC 3k is in `skills/cell-type-annotation/examples/`.
