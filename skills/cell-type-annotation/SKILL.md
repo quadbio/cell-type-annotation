@@ -29,6 +29,7 @@ environment's. This skill works without them; recommend installing them if missi
 | --- | --- |
 | the project's marker file | its vocabulary (cell types, structures, states) and claims: genes that mark a term, in a context, each resting on a paper. One per project; its schema: `cell_type_annotation/schemas/markers.schema.json`. How to build and extend it: `references/marker_file.md` |
 | `results/annotation/markers.yaml` in the task, where needed | the task's local marker file: it `extends` the project's and holds only what this task adds (terms, claims for genes of a targeted panel) or `excludes`, each with its reason. Never a copy |
+| `results/annotation/hierarchy.md` in the task | the labels of all levels so far as a tree, with cells and clusters, and every pair of labels that does not nest marked; written again after each level |
 | `results/annotation/<level>.yaml` in the task | one file per level: its splits, its calls (clusters, label, the genes and other evidence they rest on, the alternatives and why not), and the reasons for any question mark. The single source of the level's labels; schema: `cell_type_annotation/schemas/level.schema.json` |
 
 Read the schemas' descriptions: they define each field. A complete example on PBMC 3k: `examples/`.
@@ -42,7 +43,7 @@ call = level.draft(adata, adata.obs["leiden"], {"clusters": ["0", "3"], "label":
                    "markers": {"T cell": ["CD3D"]}})             # fills in cells and the numbers, for the file
 labels = level.apply(adata, "leiden", paths, vocab)              # splits and labels of all levels so far, per cell
 statements = level.check(adata, labels, paths[-1], vocab)        # fails on any mismatch; the table for the review
-level.nesting(labels, vocab)                                     # clusters whose labels do not nest across levels
+print(level.hierarchy(labels, vocab))                            # the tree across levels, conflicts of nesting marked
 ```
 
 Every number in a level file is the share of a cluster's cells with at least one count of the gene, in percent,
@@ -102,7 +103,9 @@ rounded; `check` recomputes it, so a file cannot go stale.
    more markers. Record the split, with its reason, in the level file; `apply` reruns it, and the parts keep the labels
    of earlier levels.
 4. **Write the level file:** a call per set of clusters with one label and one reason; `draft` fills in the numbers.
-   Give the level's `rule` in words. Then `apply` and `check`, which fails on any number that differs from the data.
+   Give the level's `rule` in words. Then `apply` and `check`, which fails on any number that differs from the data,
+   and write `hierarchy` to `results/annotation/hierarchy.md`, in a code block; resolve each line marked ✗ with the
+   user, at this level or a coarser one.
 5. **The marker file:** new evidence, a paper read and quoted, is a proposed change to the file; make it with the
    user's agreement, or ask whoever owns the file.
 6. **The deliverable**, as the user defined it for the level, e.g. a figure of the labels and the evidence per
@@ -111,6 +114,6 @@ rounded; `check` recomputes it, so a file cannot go stale.
 
 ## Finish
 
-After the last level: `nesting` lists every cluster whose labels do not nest across levels; resolve each with the
-user. A term that cuts across the others of its tree, such as the dorso-ventral plates of the neural tube, carries
-`crosses: true` in the marker file. Then write the labels back, once.
+After the last level, the hierarchy holds no line marked ✗. A term that cuts across the others of its tree, such as
+the dorso-ventral plates of the neural tube, carries `crosses: true` in the marker file. Then write the labels back,
+once.

@@ -7,10 +7,15 @@ import numpy as np
 import pandas as pd
 
 
+def natural(cluster: str) -> list:
+    """Sort key for cluster names: '2' before '10', '3.1' after '3'."""
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in cluster.split(".")]
+
+
 def _relabel(adata: ad.AnnData, key: str, cells: pd.Index, parts: pd.Series) -> None:
     labels = adata.obs[key].astype(str)
     labels[cells] = parts.to_numpy()
-    order = sorted(labels.unique(), key=lambda c: [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in c.split(".")])
+    order = sorted(labels.unique(), key=natural)
     adata.obs[key] = pd.Categorical(labels, order)
 
 

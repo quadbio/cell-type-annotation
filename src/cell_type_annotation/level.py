@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from cell_type_annotation import markers as mk
-from cell_type_annotation.split import split_by_expression, subcluster
+from cell_type_annotation.split import natural, split_by_expression, subcluster
 
 UNCERTAIN = "_uncertain"
 CLUSTER = "_cluster"
@@ -382,3 +382,35 @@ def nesting(labels: pd.DataFrame, markers: dict) -> pd.DataFrame:
                     continue
                 rows.append({"cluster": c, "level": a_level, "label": a, "other_level": b_level, "other_label": b})
     return pd.DataFrame(rows, columns=["cluster", "level", "label", "other_level", "other_label"])
+
+
+def hierarchy(labels: pd.DataFrame, markers: dict) -> str:
+    """The annotation as a text tree, coarse to fine, with the cells and clusters under each label.
+
+    A label that a level keeps from the level before is not repeated. Every pair of labels that does not nest
+    (``nesting``) is marked on the line of the finer one.
+    """
+    levels = _levels(labels)
+    cluster = labels["cluster"].astype(str)
+    conflicts: dict[tuple[str, str], set[str]] = {}
+    for r in nesting(labels, markers).itertuples():
+        conflicts.setdefault((r.cluster, r.other_level), set()).add(f"not within {r.label} ({r.level})")
+    lines = []
+
+    def walk(cells: pd.Series, depth: int, indent: int) -> None:
+        if depth == len(levels):
+            return
+        level = levels[depth]
+        for label, n in labels.loc[cells, level].value_counts().items():
+            part = cells & (labels[level] == label)
+            if depth and labels.loc[part, levels[depth - 1]].eq(label).all():
+                walk(part, depth + 1, indent)
+                continue
+            clusters = sorted(cluster[part].unique(), key=natural)
+            flags = sorted({f for c in clusters for f in conflicts.get((c, level), ())})
+            mark = f"  ✗ {'; '.join(flags)}" if flags else ""
+            lines.append(f"{'  ' * indent}{level} {label}  [{n} cells; clusters {', '.join(clusters)}]{mark}")
+            walk(part, depth + 1, indent + 1)
+
+    walk(pd.Series(True, index=labels.index), 0, 0)
+    return "\n".join(lines)

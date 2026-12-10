@@ -178,6 +178,27 @@ def test_nesting(adata, markers, write):
     ]
 
 
+def test_hierarchy(adata, markers, write):
+    paths, labels = _labels(adata, markers, write, l1(), l2())
+    labels["L3"] = labels["cluster"].map({"0": "Head", "1": "Tail", "2": "Head", "3": "Body"})
+    labels["L4"] = labels["cluster"].map({"0": "Head", "1": "Head", "2": "Head", "3": "Body"})
+    # a label kept from the level before is not repeated; the Head of L4 under the Tail of L3 is marked
+    assert lv.hierarchy(labels, markers) == "\n".join(
+        [
+            "L1 T cell  [70 cells; clusters 0, 1]",
+            "  L2 CD4 T cell  [40 cells; clusters 0]",
+            "    L3 Head  [40 cells; clusters 0]",
+            "  L2 CD8 T cell (cycling)  [30 cells; clusters 1]",
+            "    L3 Tail  [30 cells; clusters 1]",
+            "      L4 Head  [30 cells; clusters 1]  ✗ not within Tail (L3)",
+            "L1 B cell  [20 cells; clusters 2]",
+            "  L3 Head  [20 cells; clusters 2]",
+            "L1 Erythrocyte  [10 cells; clusters 3]",
+            "  L3 Body  [10 cells; clusters 3]",
+        ]
+    )
+
+
 def test_against_and_combined_labels(adata, write, tmp_path):
     (tmp_path / ".git").mkdir()
     write("central.yaml", MARKERS)
