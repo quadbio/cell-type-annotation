@@ -6,13 +6,21 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
+from cell_type_annotation._settings import settings
+
 
 def natural(cluster: str) -> list:
     """Sort key for cluster names: '2' before '10', '3.1' after '3'."""
     return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in cluster.split(".")]
 
 
-def _relabel(adata: ad.AnnData, key: str, cells: pd.Index, parts: pd.Series) -> None:
+def _relabel(adata: ad.AnnData, key: str, cells: pd.Index, parts: pd.Series, min_cells: int | None) -> None:
+    min_cells = settings.min_cells if min_cells is None else min_cells
+    sizes = parts.value_counts()
+    if small := sizes[sizes < min_cells].to_dict():
+        raise ValueError(
+            f"parts with fewer than {min_cells} cells: {small}; split coarser, or set min_cells with a reason"
+        )
     labels = adata.obs[key].astype(str)
     labels[cells] = parts.to_numpy()
     order = sorted(labels.unique(), key=natural)
@@ -25,18 +33,23 @@ def subcluster(
     cluster: str,
     *,
     genes: Sequence[str] | None = None,
-    n_top_genes: int = 2000,
-    resolution: float = 0.5,
-    seed: int = 0,
+    n_top_genes: int | None = None,
+    resolution: float | None = None,
+    seed: int | None = None,
+    min_cells: int | None = None,
     layer: str | None = None,
 ) -> None:
     """Split one cluster of ``adata.obs[key]`` in place into ``<cluster>.0``, ``<cluster>.1``, ... (largest first).
 
     Leiden on a kNN graph of the cluster's own cells, on the PCA of its ``n_top_genes`` most variable genes, or of
     ``genes`` where the split is to follow genes informative for it. ``layer`` holds log-normalized expression
-    (default ``X``).
+    (default ``X``). Arguments left out take their value from ``settings``; a part smaller than ``min_cells`` fails.
     """
     import scanpy as sc
+
+    n_top_genes = settings.n_top_genes if n_top_genes is None else n_top_genes
+    resolution = settings.resolution if resolution is None else resolution
+    seed = settings.seed if seed is None else seed
 
     cells = adata.obs_names[adata.obs[key].astype(str) == cluster]
     if len(cells) == 0:
@@ -54,15 +67,23 @@ def subcluster(
     sc.pp.pca(sub, n_comps=min(50, sub.n_obs - 1, sub.n_vars - 1), random_state=seed)
     sc.pp.neighbors(sub, random_state=seed)
     sc.tl.leiden(sub, resolution=resolution, flavor="igraph", n_iterations=2, random_state=seed)
-    _relabel(adata, key, cells, cluster + "." + sub.obs["leiden"].astype(str))
+    _relabel(adata, key, cells, cluster + "." + sub.obs["leiden"].astype(str), min_cells)
 
 
 def split_by_expression(
-    adata: ad.AnnData, key: str, cluster: str, genes: Sequence[str], *, min_counts: float = 1, layer: str | None = None
+    adata: ad.AnnData,
+    key: str,
+    cluster: str,
+    genes: Sequence[str],
+    *,
+    min_counts: float = 1,
+    min_cells: int | None = None,
+    layer: str | None = None,
 ) -> None:
     """Split one cluster in place along markers: ``<cluster>.0`` has at least ``min_counts`` of any of ``genes``.
 
-    ``<cluster>.1`` holds the other cells. ``layer`` holds counts (default ``X``).
+    ``<cluster>.1`` holds the other cells. ``layer`` holds counts (default ``X``). A part smaller than ``min_cells``
+    (default: ``settings``) fails.
     """
     cells = adata.obs_names[adata.obs[key].astype(str) == cluster]
     if len(cells) == 0:
@@ -73,4 +94,4 @@ def split_by_expression(
     values = sub.X if layer is None else sub.layers[layer]
     values = values.toarray() if hasattr(values, "toarray") else np.asarray(values)
     has = (values >= min_counts).any(axis=1)
-    _relabel(adata, key, cells, pd.Series(np.where(has, f"{cluster}.0", f"{cluster}.1"), index=cells))
+    _relabel(adata, key, cells, pd.Series(np.where(has, f"{cluster}.0", f"{cluster}.1"), index=cells), min_cells)

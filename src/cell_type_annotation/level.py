@@ -123,10 +123,13 @@ def apply(
         for path in paths:
             level, content = Path(path).stem, read(path, markers)
             for cluster, spec in content.get("splits", {}).items():
+                min_cells = spec.get("min_cells")
                 if "leiden" in spec:
-                    subcluster(adata, _TMP, cluster, **spec["leiden"], layer=layer)
+                    subcluster(adata, _TMP, cluster, **spec["leiden"], min_cells=min_cells, layer=layer)
                 else:
-                    split_by_expression(adata, _TMP, cluster, **spec["expression"], layer=counts_layer)
+                    split_by_expression(
+                        adata, _TMP, cluster, **spec["expression"], min_cells=min_cells, layer=counts_layer
+                    )
                 parts = adata.obs[_TMP].astype(str)
                 sizes = parts[parts.str.startswith(cluster + ".")].value_counts().to_dict()
                 if sizes != spec["parts"]:

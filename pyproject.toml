@@ -4,7 +4,7 @@ requires = [ "hatchling" ]
 
 [project]
 name = "cell-type-annotation"
-description = "Marker files and per-level annotation files for cluster annotation: read, check, apply; split clusters."
+description = "Marker-first, hierarchical annotation of single-cell and spatial clusters against a defined vocabulary."
 readme = "README.md"
 license = "MIT"
 authors = [ { name = "quadbio" } ]

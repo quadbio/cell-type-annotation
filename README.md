@@ -1,15 +1,15 @@
 # cell-type-annotation
 
-A Claude Code plugin for annotating the clusters of single-cell and spatial transcriptomics data, level by level, the
-way a person does it: marker genes first, differential expression where they do not decide, external references as
-leads. Every label rests on evidence a reader can check.
+A Claude Code plugin for hierarchical annotation of single-cell and spatial transcriptomics clusters, against a
+defined vocabulary: marker genes first, with external evidence such as reference mapping or classifiers optional.
+Every label states the evidence it rests on.
 
 | Part | What it does |
 | --- | --- |
 | `skills/cell-type-annotation/` | the guidance: principles, the per-level workflow, the level review, and an overview of annotation approaches, packages and resources with their caveats |
-| a project marker file | the project's vocabulary (cell types, structures, states) and its marker-gene claims, each resting on a paper; one per project, format defined here. A task may extend it, explicitly, in a local file |
-| one annotation file per level | each call: clusters, label, the genes and other evidence it rests on, the alternatives and why not, departures from the evidence decided anyway, the reasons for a question mark |
-| `src/cell_type_annotation/` | the two schemas; reading and checking both files against each other and the data; applying splits and labels; drafting a call's numbers; splitting a cluster; the hierarchy across levels as a text tree, with the labels that do not nest marked |
+| a project marker file | the vocabulary and the marker genes of each term, each resting on a paper |
+| one annotation file per level | each call: clusters, label, and the evidence for and against it |
+| `src/cell_type_annotation/` | a small Python package: the formats of both files, and checks of them against each other and the data |
 
 An example of both files on PBMC 3k is in `skills/cell-type-annotation/examples/`.
 

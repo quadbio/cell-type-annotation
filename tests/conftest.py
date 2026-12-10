@@ -4,6 +4,8 @@ import pandas as pd
 import pytest
 import yaml
 
+from cell_type_annotation import settings
+
 #: cluster -> cells; and gene -> the number of cells of each cluster that have it (the first n cells).
 CLUSTERS = {"0": 40, "1": 30, "2": 20, "3": 10}
 DETECTED = {
@@ -108,3 +110,12 @@ def l1(**changes):
         ],
     }
     return content | changes
+
+
+@pytest.fixture(autouse=True)
+def small_parts():
+    """The toy clusters are tiny: let a split make parts of any size, and restore the setting afterwards."""
+    before = settings.min_cells
+    settings.min_cells = 1
+    yield
+    settings.min_cells = before

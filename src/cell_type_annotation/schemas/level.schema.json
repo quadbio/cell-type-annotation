@@ -54,6 +54,11 @@
                     "description": "The observation that showed the cluster holds mixed identities, e.g. 'markers of two labels, each in a part of the cells only'.",
                     "type": "string"
                 },
+                "min_cells": {
+                    "description": "The fewest cells a part may hold, where this split needs another than the package's setting (`settings.min_cells`); the reason says why.",
+                    "type": "integer",
+                    "minimum": 1
+                },
                 "leiden": {
                     "description": "Leiden on a kNN graph of the cluster's own cells, on the PCA of its most variable genes or of `genes`.",
                     "type": "object",

@@ -1,7 +1,7 @@
 {
   "name": "cell-type-annotation",
   "version": "1.0.0",
-  "description": "Cell-type annotation of clusters, level by level, the way a person does it: marker genes from one project marker file first, differential expression where they do not decide, external references as leads. One annotation file per level records each call and the evidence behind it, checked against the data and reviewed by a fresh agent. Ships a skill and the cell_type_annotation Python package.",
+  "description": "An agentic, marker-first workflow for annotating single-cell and spatial clusters level by level, against a defined vocabulary. Reference mapping and automated classifiers are optional evidence; every label states what it rests on.",
   "author": {
     "name": "quadbio"
   },
