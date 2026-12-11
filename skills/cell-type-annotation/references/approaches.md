@@ -34,22 +34,41 @@ one), and read each tool's documentation before using it.
 
 ## Resources
 
-- **[CELLxGENE Census](https://chanzuckerberg.github.io/cellxgene-census/)**: millions of annotated cells to build a
-  reference from. Labels are the authors' own and of mixed quality. Cap and subsample the cells, record the Census
-  version, and expect about a quarter of genes without a symbol.
-- **[scvi-hub](https://huggingface.co/scvi-tools)**: trained reference models with their atlases.
-- **[CellTypist models](https://www.celltypist.org/models)**: list them without downloading
-  (`celltypist.models.get_models_index`).
+### Reference data
+
+The best reference matches the query in species, tissue, stage and assay (cells or nuclei, whole transcriptome or
+panel), and was annotated by people who know the tissue. Prefer, in this order: an integrated atlas of the organ,
+often published with a model to map onto (scvi-hub, scArches), e.g. the lung (HLCA) or neural organoids (HNOCA); a
+curated multi-organ atlas; a single study. Check the reference's labels on clusters the markers already place, and
+record its version.
+
+| resource | what it holds | use it for | caveats |
+| --- | --- | --- | --- |
+| [CELLxGENE Discover](https://cellxgene.cziscience.com/) and [Census](https://chanzuckerberg.github.io/cellxgene-census/) | hundreds of studies, mostly human and mouse, in one schema with ontology ids; Census queries them from Python | a reference of many studies; Tabula Sapiens, Tabula Muris Senis, the GTEx nuclei, HLCA and HNOCA are in it too | labels are each study's own, of mixed quality; cap and subsample cells, record the Census version; about a quarter of genes have no symbol |
+| [Tabula Sapiens](https://tabula-sapiens.sf.czbiohub.org/) | human, 24 tissues in v1 (Science 2022), twice the cells and four more tissues in v2 (Cell 2026), many organs from the same donors | a multi-organ adult reference annotated by one consortium | adult donors only |
+| [Tabula Muris Senis](https://tabula-muris-senis.sf.czbiohub.org/) | mouse, 23 tissues across the lifespan (Nature 2020) | a multi-organ mouse reference, age-matched | adult and ageing mice; no development |
+| [HuBMAP Data Portal](https://portal.hubmapconsortium.org/) | sequencing and spatial datasets of healthy adult human organs | references, spatial ones included | check how each dataset was annotated |
+| [HCA Data Portal](https://data.humancellatlas.org/) | community data of hundreds of projects, with standardised metadata; the HCA's integrated atlases | finding a study or atlas of the tissue | processed matrices and labels vary by project |
+| [Allen Brain Cell Atlas](https://portal.brain-map.org/atlases-and-data/bkp/abc-atlas) | whole-brain data and taxonomies of mouse (Nature 2023) and human, with their marker genes | brain; MapMyCells maps a query onto them, a targeted panel included | brain only |
+| [GTEx single-nucleus](https://gtexportal.org/home/singleCellOverviewPage) | nuclei of eight frozen human tissues, four protocols (Science 2022) | a reference for nuclei from archived tissue | eight tissues |
+| [Single Cell Expression Atlas](https://www.ebi.ac.uk/gxa/sc/home) | EMBL-EBI's single-cell experiments in many species, with marker genes per cell type | species beyond human and mouse | labels follow each study |
+| [Single Cell Portal](https://singlecell.broadinstitute.org/single_cell) | studies as their authors uploaded them: processed matrix, metadata, clusters | a study found nowhere else | downloads need a login and have a daily quota; formats vary |
+| [TISCH2](http://tisch.compbio.cn/) | about 190 tumour datasets, human and mouse, 50 cancer types (NAR 2023) | tumour microenvironments | tumours only |
+| [scvi-hub](https://huggingface.co/scvi-tools) | trained scvi-tools models with their atlases | mapping without training a model | use the model's genes and input layer |
+| [CellTypist models](https://www.celltypist.org/models) | classifiers per tissue | a classifier matched in tissue and stage | list them without downloading (`celltypist.models.get_models_index`) |
+
+Where the data of a paper is in none of these: GEO and SRA, ArrayExpress (BioStudies) and ENA hold processed matrices
+and reads in any form, with labels often only in a supplement; EGA and dbGaP hold human data under controlled access,
+which takes an application.
+
+### Markers and vocabulary
+
+- **[HuBMAP ASCT+B tables](https://humanatlas.io/asctb-tables)**: per human organ, its structures, their cell types
+  and the biomarkers of each, with Uberon and CL ids and references: terms and papers to read for the marker file.
 - **The knowledgebase MCP** ([BioContextAI](https://github.com/biocontext-ai/knowledgebase-mcp)): Cell Ontology and
-  Uberon terms (ontology tools), PanglaoDB markers (broad, shallow, frozen about 2020: a coarse prior), Human Protein
-  Atlas, Europe PMC full text, gene id conversion.
-- **[HuBMAP Data Portal](https://portal.hubmapconsortium.org/)**: sequencing and spatial datasets of healthy adult
-  human organs, to build a reference from; check how each was annotated. Its
-  [ASCT+B tables](https://humanatlas.io/asctb-tables) list each organ's structures, cell types and their biomarkers,
-  with ontology ids and references: a source of vocabulary and of papers to read for claims.
-- **[Allen Brain Cell Atlas](https://portal.brain-map.org/atlases-and-data/bkp/abc-atlas)**: the data and taxonomies
-  of whole mouse and human brain, with their marker genes; brain only. MapMyCells maps a query onto them, a targeted
-  panel included.
+  Uberon terms (ontology tools), PanglaoDB markers (broad, shallow, frozen about 2020: a coarse prior), the Human
+  Protein Atlas (expression per cell type across tissues, to see how specific a gene is), Europe PMC full text, gene
+  id conversion.
 - **Literature:** the user's Zotero library first, then Europe PMC. CellMarker 2.0 is a broad table of markers with
   their PubMed ids, a place to find papers to read.
 
