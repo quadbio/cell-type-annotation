@@ -52,7 +52,7 @@ rounded; `check` recomputes it, so a file cannot go stale.
 ## Principles
 
 - **One level at a time**, coarse to fine; one deliverable and one pull request per level. A finer level may correct
-  a coarser one: update the coarser level's file, without a new review. Labels are written back to the shared object
+  a coarser one: update the coarser level's file. Labels are written back to the shared object
   once, after the last level is settled.
 - **A label is a term of the marker file**, with a state in parentheses where the state defines the cluster. A level's
   label names what the level adds; a cell's identity is the combination across levels. Where uncertain, the coarser
@@ -62,13 +62,17 @@ rounded; `check` recomputes it, so a file cannot go stale.
   marker file, with a reason; it never copies the project's file.
 - **A claim holds only in its context**, the cell types and structures it lists. Where a cluster carries a marker whose
   claim holds in another context: check the cluster's earlier labels, which may be wrong; look for a paper that
-  extends the claim, and extend the file; failing both, make the call with a question mark.
+  extends the claim, and extend the file; failing both, make the call with a question mark. A cluster left at a
+  coarser label never reaches claims scoped to a finer term: the level's rule says what places it there, e.g. the
+  genes of a child term in a third or more of its cells.
 - **A question mark** marks a call you judge uncertain and want to discuss with the user: weak markers of the label, a
   claim used out of its context, or an open alternative; never the size of a cluster alone. It is your judgement; no
   rule sets it mechanically.
 - **External evidence is a lead**, confirmed or rejected with the marker genes of the data. Where the markers decide, a
-  mapped label is a lead; where they do not, it is evidence, cited in the level file like a gene. It never overrides
-  the markers. Before using a yardstick derived from a reference, test it on clusters the markers already place.
+  mapped label is a lead; where they do not, it is evidence, cited in the level file like a gene, and carries the call
+  only with the user's agreement under the call's `reviews`. It never overrides the markers. A reference often lacks
+  the finest terms, and its nearest category then misleads. Before using a yardstick derived from a reference, test
+  it on clusters the markers already place.
 - **Say where each piece of evidence comes from**: the marker file, a paper, a reference atlas, an analysis of this data.
 - **The condition is never evidence.** Once a level is done, its split by condition may be looked at as validation.
 - **An answer about a gene from a language model is a lead.** It enters the files only once a paper is read and quoted.
@@ -86,7 +90,9 @@ rounded; `check` recomputes it, so a file cannot go stale.
 
 1. **Collect what you need**, from the context or the user: the biological system and its state; the technology
    (sequencing or imaging, a targeted or unbiased panel); the developmental timing where relevant; perturbations; the
-   clustering to start from; the levels the user wants (what each adds, e.g. cell type, then region); the vocabulary.
+   clustering to start from; the levels the user wants (what each adds, e.g. cell type, then region); the vocabulary,
+   and the model of the system it follows, which decides the terms on each axis (e.g. the columnar or the prosomeric
+   model of the brain). Settle the model before the first call.
 2. **The marker file:** find the project's (its `AGENTS.md` or `CLAUDE.md` may name it). If there is none, suggest
    creating one (`references/marker_file.md`), seeded with the terms of the first level.
 3. **External sources:** go over `references/approaches.md` for the system at hand and decide with the user which one
@@ -95,24 +101,29 @@ rounded; `check` recomputes it, so a file cannot go stale.
 ## Each level
 
 1. **Markers:** for each cluster, the claims of the marker file in its context (its labels from coarser levels), and
-   the share of its cells with each gene.
+   the share of its cells with each gene, for every term the level could call, not only the likely one.
 2. **Differential expression** (scanpy, Wilcoxon) for clusters the markers leave ambiguous; go over the genes that come
    out. A gene the data suggest and no paper backs is reported, not used.
-3. **Split** a cluster that holds mixed identities, i.e. markers of two labels each in a part of its cells:
+3. **Split** a cluster that holds mixed identities, i.e. markers of two labels each in a part of its cells, and only
+   where the parts differ in the genes of this level; clusters keep their ids, parts get a suffix:
    Leiden on its own cells (all variable genes, or genes informative for the split), or along the expression of one or
    more markers. A part smaller than `settings.min_cells` fails: split coarser, or set `min_cells` for the split with
    its reason. Leiden's parts differ between CPU types: store each cell's `cluster` from `apply` once, in the task's
-   outputs, and pass it as `stored` from then on. Record the split, with its reason, in the level file; `apply` reruns it, and the parts keep the labels
-   of earlier levels.
+   outputs, and pass it as `stored` from then on. Record the split, with its reason, in the level file; the parts keep
+   the labels of earlier levels.
 4. **Write the level file:** a call per set of clusters with one label and one reason; `draft` fills in the numbers.
-   Give the level's `rule` in words. Then `apply` and `check`, which fails on any number that differs from the data,
+   Give the level's `rule` in words, every bar with its number, "few" included; terms that share most of their genes
+   need a stricter bar to be told apart. Then `apply` and `check`, which fails on any number that differs from the data,
    and write `hierarchy` to `results/annotation/hierarchy.md`, in a code block; resolve each line marked ✗ with the
    user, at this level or a coarser one.
 5. **The marker file:** new evidence, a paper read and quoted, is a proposed change to the file; make it with the
    user's agreement, or ask whoever owns the file.
 6. **The deliverable**, as the user defined it for the level, e.g. a figure of the labels and the evidence per
-   cluster, showing the genes the calls name.
-7. **Review**, once (`references/review.md`). Then the pull request, and the user's sign-off.
+   cluster. It shows the genes of every term the level tested, called or not, each term its own group (`show`), in
+   the colours of `colors`; a term keeps its colour across levels. Abbreviations read "Term (Abbr)" and are introduced
+   in the figure; grey is only for cells outside the level's axis.
+7. **Review** only when the user asks for it (`references/review.md`); offer it once the level is written. Then the
+   pull request, and the user's sign-off, recorded under `signed_off`.
 
 ## Finish
 

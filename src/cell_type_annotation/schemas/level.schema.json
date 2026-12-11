@@ -24,7 +24,7 @@
             "type": "string"
         },
         "rule": {
-            "description": "How the level's labels are decided, in words: the bars, and what becomes of a cluster the markers do not place. A reviewer holds it against every cluster.",
+            "description": "How the level's labels are decided, in words: the bars, each with its number ('few' included), and what becomes of a cluster the markers do not place. A reviewer holds it against every cluster.",
             "type": "string"
         },
         "splits": {
@@ -36,6 +36,21 @@
             "description": "The kinds of evidence the calls cite beside marker genes, by name. Every kind is declared here once, with how its numbers are computed from a column of the working object's obs; a call cites it under `observed`. What no column holds goes under a call's `analyses` or `literature`.",
             "type": "object",
             "additionalProperties": { "$ref": "#/$defs/observation" }
+        },
+        "show": {
+            "description": "The genes the level's figure shows, chosen to illustrate the calls: term -> genes, in the order shown; a gene may stand under several terms. A term may be a state. Omitted: the genes the calls name. A gene needs no claim of the marker file; the legend says what one without stands for.",
+            "type": "object",
+            "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 1,
+                "uniqueItems": true
+            }
+        },
+        "colors": {
+            "description": "The figures' colour of each label this level introduces, and of each term only a mapped label names: term -> hex colour. A term of an earlier level keeps the colour it has there.",
+            "type": "object",
+            "additionalProperties": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
         },
         "signed_off": { "$ref": "#/$defs/review" },
         "calls": {
@@ -176,7 +191,7 @@
                     "description": "Genes the clusters do not have, by the term they mark, which speaks against that term."
                 },
                 "observed": {
-                    "description": "Evidence beside marker genes, by the name of an entry of `observations`: for one with `counts`, name -> one number per cluster; for one with `statistic`, one number per cluster. It may carry a call where the markers do not decide.",
+                    "description": "Evidence beside marker genes, by the name of an entry of `observations`: for one with `counts`, name -> one number per cluster; for one with `statistic`, one number per cluster. It may carry a call where the markers do not decide, and then only with the user's agreement under `reviews`.",
                     "type": "object",
                     "minProperties": 1,
                     "additionalProperties": {

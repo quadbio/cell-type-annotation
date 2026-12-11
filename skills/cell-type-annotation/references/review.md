@@ -1,8 +1,7 @@
 # The level review
 
-One subagent that has not seen the conversation reviews a level once, before its pull request. Pass it only file
-paths, never summaries or explanations. It reports; it does not edit. Review again only after substantial changes,
-and only if the user agrees.
+A level is reviewed only when the user asks, by one subagent that has not seen the conversation. Pass it only file
+paths, never summaries or explanations. It reports; it does not edit.
 
 - `LEVEL_FILE`: the level's file
 - `LEVEL_SCHEMA`, `MARKER_SCHEMA`: the absolute paths of the package's `schemas/level.schema.json` and
@@ -32,6 +31,8 @@ Do two checks, in this order.
      where it, and not a marker, carries the label?
    - Each entry under analyses: read the script and the result (SCRIPTS). Does the script do
      what the finding says, and does the result show it?
+   - Each call that a mapped label (under observed), and not its markers, carries: does it
+     record the user's agreement under reviews?
    - Each entry under against: a departure the user decided on. Do not report it as a finding;
      report only where it misstates the evidence it departs from, or where a call departs from
      the evidence or the rule without such an entry.

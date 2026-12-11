@@ -85,6 +85,9 @@ def read(path: str | Path, markers: dict) -> dict:
                 errors += [f"{where}: {len(v)} numbers for {kind}, {k}" for k, v in cited.items() if len(v) != n]
             elif len(cited) != n:
                 errors.append(f"{where}: {len(cited)} numbers for {kind}")
+    errors += [
+        f"show: {t} is no term of the marker file" for t in content.get("show", {}) if not mk.section(markers, t)
+    ]
     if errors:
         raise ValueError(f"{path}: {len(errors)} problems:\n" + "\n".join(errors))
     return content

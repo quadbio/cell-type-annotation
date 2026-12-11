@@ -1,5 +1,6 @@
 import copy
 
+import jsonschema
 import pytest
 
 from cell_type_annotation import level as lv
@@ -87,6 +88,15 @@ def test_read_rejects(markers, write):
     call = {"clusters": ["2"], "cells": [20, 1], "label": "Liver", "state": "sleepy"}
     with pytest.raises(ValueError, match="(?s)2 numbers under cells.*Liver is no term.*sleepy is no term"):
         lv.read(write("L1.yaml", l1(calls=[call])), markers)
+
+
+def test_show_and_colors(markers, write):
+    figure = {"show": {"T cell": ["CD3E", "CD8A"], "cycling": ["MKI67"]}, "colors": {"T cell": "#1f77b4"}}
+    lv.read(write("L1.yaml", l1() | figure), markers)
+    with pytest.raises(ValueError, match="show: Liver is no term"):
+        lv.read(write("L1.yaml", l1() | {"show": {"Liver": ["ALB"]}}), markers)
+    with pytest.raises(jsonschema.ValidationError):
+        lv.read(write("L1.yaml", l1() | {"colors": {"T cell": "blue"}}), markers)
 
 
 def _labels(adata, markers, write, *levels):
