@@ -1,0 +1,182 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/quadbio/cell-type-annotation/main/src/cell_type_annotation/schemas/markers.schema.json",
+    "title": "Marker file",
+    "description": "A project's marker genes: one file per project, the source of truth for the labels an annotation may use and the genes they rest on. A cell's label is one cell type, optionally located in one or more structures and carrying a state. Every claim rests on a paper that was read; atlas expression alone does not count, and genes without clear evidence are left out. The quotes behind each claim are kept with the task that added it. A task may keep a local file that `extends` the project's: it adds terms, claims and references, and `excludes` claims of the project's file, each with its reason; it repeats nothing the project's file holds.",
+    "type": "object",
+    "required": ["scope"],
+    "if": { "not": { "required": ["extends"] } },
+    "then": { "required": ["cell_types", "references", "markers"] },
+    "additionalProperties": false,
+    "properties": {
+        "scope": {
+            "description": "What the claims were read for: species, system, stage and technology, e.g. 'human, first-trimester brain and neural organoids, to about week 10; scRNA-seq and targeted imaging panels'.  In a local file, what the task adds, e.g. 'a 500-gene imaging panel'. A claim is used outside its scope only with a reason.",
+            "type": "string"
+        },
+        "extends": {
+            "description": "Only in a local file: path of the project's marker file, from the repository root. The local file's terms, claims and references are added to it.",
+            "type": "string"
+        },
+        "excludes": {
+            "description": "Only in a local file: claims of the project's file this task does not use (all claims of the gene for the term), each with its reason.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["gene", "marks", "why"],
+                "additionalProperties": false,
+                "properties": {
+                    "gene": { "type": "string" },
+                    "marks": { "type": "string" },
+                    "why": { "type": "string" }
+                }
+            }
+        },
+        "cell_types": {
+            "description": "What a cell is. Keys are the project's names; `is_a` names the parent type. IDs from the Cell Ontology (CL).",
+            "type": "object",
+            "additionalProperties": { "$ref": "#/$defs/term" }
+        },
+        "structures": {
+            "description": "Where a cell comes from. Keys are the project's names; `part_of` names the parent structure. IDs from the Uberon anatomy ontology.",
+            "type": "object",
+            "additionalProperties": { "$ref": "#/$defs/term" }
+        },
+        "states": {
+            "description": "What a cell is doing, beside what it is and where it comes from: e.g. cycling, stressed, low quality. A label carries a state in parentheses where the state defines a cluster.",
+            "type": "object",
+            "additionalProperties": { "$ref": "#/$defs/term" }
+        },
+        "references": {
+            "description": "Papers cited by the claims and definitions, keyed by first author and year.",
+            "type": "object",
+            "propertyNames": { "pattern": "^[a-z]+[0-9]{4}[a-z]?$" },
+            "additionalProperties": { "$ref": "#/$defs/reference" }
+        },
+        "markers": {
+            "description": "Claims. Among cells that match every `in_*` list given (any term within a list), the gene is higher in cells of `marks` than in the others. A gene may mark several terms, each in its own claim.",
+            "type": "array",
+            "items": { "$ref": "#/$defs/marker" }
+        }
+    },
+    "$defs": {
+        "term": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Ontology ID: CL for cell types, Uberon for structures; GO or PATO for states where one fits. null where the ontology has no term.",
+                    "type": ["string", "null"],
+                    "pattern": "^[A-Za-z]+:[0-9]{7}$"
+                },
+                "is_a": {
+                    "description": "Cell types and states: name of the parent term.",
+                    "type": "string"
+                },
+                "part_of": {
+                    "description": "Structures: name of the parent structure.",
+                    "type": "string"
+                },
+                "any_of": {
+                    "description": "A combined term: one of these terms of the same section, not decided which, e.g. Midbrain/Hindbrain for cells clearly of one of the two. It is related to whatever one of them is related to.",
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 2,
+                    "uniqueItems": true
+                },
+                "aliases": {
+                    "description": "Names other atlases or annotations use for the same term.",
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "uniqueItems": true
+                },
+                "definition": {
+                    "description": "How the term is used when annotating, in any assay: what a cell must show to get this label. Names the reference it follows, by its key, where there is one. A term without a definition has not been needed yet.",
+                    "type": "string"
+                },
+                "refs": {
+                    "description": "Keys of `references` that the definition names.",
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 1,
+                    "uniqueItems": true
+                }
+            }
+        },
+        "reference": {
+            "type": "object",
+            "required": ["doi", "cite"],
+            "additionalProperties": false,
+            "properties": {
+                "doi": {
+                    "type": "string",
+                    "pattern": "^10\\.[0-9]{4,9}/\\S+$"
+                },
+                "pmid": {
+                    "description": "Where the paper has one.",
+                    "type": "string",
+                    "pattern": "^[0-9]+$"
+                },
+                "cite": {
+                    "description": "Short citation, e.g. 'He et al., Nature 2024'.",
+                    "type": "string"
+                }
+            }
+        },
+        "marker": {
+            "description": "A claim rests on papers (`refs`) or, for a gene that stands in for an unmeasured gene on a targeted panel, on an analysis (`proxy_for` and `analysis`).",
+            "type": "object",
+            "required": ["gene", "marks"],
+            "oneOf": [{ "required": ["refs"] }, { "required": ["proxy_for", "analysis"] }],
+            "additionalProperties": false,
+            "properties": {
+                "gene": {
+                    "description": "Gene symbol of the species in `scope` (HGNC, MGI, ...).",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]*$"
+                },
+                "marks": {
+                    "description": "One cell type, structure or state.",
+                    "type": "string"
+                },
+                "in_cell_types": {
+                    "description": "Cell types among which the claim holds; omitted means all.",
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "in_structures": {
+                    "description": "Structures within which the claim holds; omitted means all.",
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "refs": {
+                    "description": "Keys of `references` that state the claim.",
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "proxy_for": {
+                    "description": "The gene of a claim for the same term that this gene stands in for, where that gene is not measured.",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]*$"
+                },
+                "analysis": {
+                    "description": "The analysis showing that the gene follows `proxy_for` across the terms in question, in data suited to it: a script, its result, and what the result shows.",
+                    "type": "object",
+                    "required": ["script", "result", "finding"],
+                    "additionalProperties": false,
+                    "properties": {
+                        "script": { "type": "string" },
+                        "result": { "type": "string" },
+                        "finding": { "type": "string" }
+                    }
+                }
+            }
+        }
+    }
+}

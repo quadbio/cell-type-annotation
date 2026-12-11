@@ -1,0 +1,293 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/quadbio/cell-type-annotation/main/src/cell_type_annotation/schemas/level.schema.json",
+    "title": "One level of an annotation of clusters",
+    "description": "An annotation is made level by level, coarse to fine, one file per level, named after the level (e.g. L2.yaml); a cell's identity is the combination of its labels across levels. A level's file is the single source of its splits, its labels and what each rests on. A label is a term of the marker file named in `vocabulary`, and a gene given as evidence is a claim of that file. Every number is computed again from the data whenever the file is checked, so it cannot go stale: for a gene, the cells of the cluster with at least one count of it, in percent, rounded to a whole number.",
+    "type": "object",
+    "required": ["vocabulary", "adds", "terms", "calls"],
+    "additionalProperties": false,
+    "properties": {
+        "vocabulary": {
+            "description": "Path of the marker file, from the repository root.",
+            "type": "string"
+        },
+        "adds": {
+            "description": "What the level adds to a cell's identity, e.g. 'the broad cell type' or 'identity along the anterior-posterior axis'.",
+            "type": "string"
+        },
+        "terms": {
+            "description": "The section of the marker file the level's labels come from.",
+            "enum": ["cell_types", "structures"]
+        },
+        "follows": {
+            "description": "The level whose label a cluster keeps when no call of this level names it. Absent for the first level, where every cluster needs a call.",
+            "type": "string"
+        },
+        "rule": {
+            "description": "How the level's labels are decided, in words: the bars, each with its number ('few' included), and what becomes of a cluster the markers do not place. A reviewer holds it against every cluster.",
+            "type": "string"
+        },
+        "splits": {
+            "description": "Clusters this level splits, keyed by the cluster. Its parts are named '<cluster>.0', '<cluster>.1', ...; the levels before keep their label for every part.",
+            "type": "object",
+            "additionalProperties": { "$ref": "#/$defs/split" }
+        },
+        "observations": {
+            "description": "The kinds of evidence the calls cite beside marker genes, by name. Every kind is declared here once, with how its numbers are computed from a column of the working object's obs; a call cites it under `observed`. What no column holds goes under a call's `analyses` or `literature`.",
+            "type": "object",
+            "additionalProperties": { "$ref": "#/$defs/observation" }
+        },
+        "show": {
+            "description": "The genes the level's figure shows, chosen to illustrate the calls: term -> genes, in the order shown; a gene may stand under several terms. A term may be a state. Omitted: the genes the calls name. A gene needs no claim of the marker file; the legend says what one without stands for.",
+            "type": "object",
+            "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 1,
+                "uniqueItems": true
+            }
+        },
+        "colors": {
+            "description": "The figures' colour of each label this level introduces, and of each term only a mapped label names: term -> hex colour. A term of an earlier level keeps the colour it has there.",
+            "type": "object",
+            "additionalProperties": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+        },
+        "signed_off": { "$ref": "#/$defs/review" },
+        "calls": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/call" }
+        }
+    },
+    "$defs": {
+        "split": {
+            "type": "object",
+            "required": ["reason", "parts"],
+            "additionalProperties": false,
+            "oneOf": [{ "required": ["leiden"] }, { "required": ["expression"] }],
+            "properties": {
+                "reason": {
+                    "description": "The observation that showed the cluster holds mixed identities, e.g. 'markers of two labels, each in a part of the cells only'.",
+                    "type": "string"
+                },
+                "min_cells": {
+                    "description": "The fewest cells a part may hold, where this split needs another than the package's setting (`settings.min_cells`); the reason says why.",
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "leiden": {
+                    "description": "Leiden on a kNN graph of the cluster's own cells, on the PCA of its most variable genes or of `genes`.",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "n_top_genes": { "type": "integer", "minimum": 2, "default": 2000 },
+                        "genes": {
+                            "description": "The genes informative for the split, in place of the most variable genes.",
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "minItems": 2,
+                            "uniqueItems": true
+                        },
+                        "resolution": { "type": "number", "exclusiveMinimum": 0, "default": 0.5 },
+                        "seed": { "type": "integer", "default": 0 }
+                    }
+                },
+                "expression": {
+                    "description": "Along the expression of markers: '<cluster>.0' are the cells with at least `min_counts` counts of any of `genes`, '<cluster>.1' the others.",
+                    "type": "object",
+                    "required": ["genes"],
+                    "additionalProperties": false,
+                    "properties": {
+                        "genes": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "minItems": 1,
+                            "uniqueItems": true
+                        },
+                        "min_counts": { "type": "number", "exclusiveMinimum": 0, "default": 1 }
+                    }
+                },
+                "parts": {
+                    "description": "Cells per part, by its name.",
+                    "type": "object",
+                    "minProperties": 2,
+                    "additionalProperties": { "type": "integer", "minimum": 1 }
+                }
+            }
+        },
+        "observation": {
+            "description": "One kind of evidence beside marker genes, a number per cluster. Either `counts`: the share of the cluster's cells, in percent, rounded, whose value is one of the categories listed for a name (e.g. a label mapped from a reference, a cell-cycle phase); or `statistic` of a numeric column (e.g. the counts per cell).",
+            "type": "object",
+            "required": ["description", "obs"],
+            "additionalProperties": false,
+            "oneOf": [{ "required": ["counts"] }, { "required": ["statistic"] }],
+            "properties": {
+                "description": {
+                    "description": "What the number is, and where the column comes from.",
+                    "type": "string"
+                },
+                "obs": {
+                    "description": "The column of obs.",
+                    "type": "string"
+                },
+                "counts": {
+                    "description": "A term of the marker file, or another name (e.g. Cycling), -> the categories of the column that stand for it.",
+                    "type": "object",
+                    "minProperties": 1,
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "minItems": 1
+                    }
+                },
+                "statistic": { "enum": ["median", "mean"] }
+            }
+        },
+        "genes": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+                "description": "A term of the marker file: the genes that mark it, each with one number per cluster of the call, in the order of `clusters`. The marker file must hold a claim that the gene marks the term.",
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                    "type": "array",
+                    "items": { "type": "number" },
+                    "minItems": 1
+                }
+            }
+        },
+        "call": {
+            "description": "Clusters that get one label for one reason. Clusters with another reason get their own call.",
+            "type": "object",
+            "required": ["clusters", "cells", "label"],
+            "additionalProperties": false,
+            "properties": {
+                "clusters": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "cells": {
+                    "description": "Cells per cluster.",
+                    "type": "array",
+                    "items": { "type": "integer" },
+                    "minItems": 1
+                },
+                "label": {
+                    "description": "A term of the level's section of the marker file.",
+                    "type": "string"
+                },
+                "state": {
+                    "description": "A term of the marker file's `states`, carried by the label in parentheses where it defines the clusters.",
+                    "type": "string"
+                },
+                "markers": {
+                    "$ref": "#/$defs/genes",
+                    "description": "Genes the clusters have, by the term they mark: the label, a term above or below it, the call's state, or a term under `alternatives`."
+                },
+                "lacks": {
+                    "$ref": "#/$defs/genes",
+                    "description": "Genes the clusters do not have, by the term they mark, which speaks against that term."
+                },
+                "observed": {
+                    "description": "Evidence beside marker genes, by the name of an entry of `observations`: for one with `counts`, name -> one number per cluster; for one with `statistic`, one number per cluster. It may carry a call where the markers do not decide, and then only with the user's agreement under `reviews`.",
+                    "type": "object",
+                    "minProperties": 1,
+                    "additionalProperties": {
+                        "oneOf": [
+                            { "type": "array", "items": { "type": "number" }, "minItems": 1 },
+                            {
+                                "type": "object",
+                                "minProperties": 1,
+                                "additionalProperties": { "type": "array", "items": { "type": "number" }, "minItems": 1 }
+                            }
+                        ]
+                    }
+                },
+                "alternatives": {
+                    "description": "Every other term the clusters have markers of, and why it is not the label, or why it cannot be ruled out.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "minProperties": 1,
+                        "maxProperties": 1,
+                        "properties": {
+                            "ruled_out": { "description": "Why it is not the label.", "type": "string" },
+                            "open": { "description": "Why it cannot be ruled out.", "type": "string" }
+                        }
+                    }
+                },
+                "analyses": {
+                    "description": "Evidence beyond the marker file: a script of the task, the result it writes, and what the result shows.",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["script", "result", "finding"],
+                        "additionalProperties": false,
+                        "properties": {
+                            "script": { "description": "From the task directory.", "type": "string" },
+                            "result": { "description": "From the task directory.", "type": "string" },
+                            "finding": {
+                                "description": "What the result shows, in a sentence a reviewer can hold against `result`.",
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "literature": {
+                    "description": "DOIs of papers read for this call, beyond the marker file's claims; their quotes are kept with the task.",
+                    "type": "array",
+                    "items": { "type": "string", "pattern": "^10\\.[0-9]{4,9}/\\S+$" },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "against": {
+                    "description": "Where the call goes partly against the recorded evidence or against the level's `rule`, decided anyway: what speaks against it, why it was decided so, and by whom. The evidence stays as it is; the departure is stated beside it.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "required": ["evidence", "why", "by", "date"],
+                        "additionalProperties": false,
+                        "properties": {
+                            "evidence": { "description": "What speaks against the call: a field, a rule, a result.", "type": "string" },
+                            "why": { "description": "Why the call stands nonetheless.", "type": "string" },
+                            "by": { "description": "Who decided: the user, or the agent with the user.", "type": "string" },
+                            "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+                        }
+                    }
+                },
+                "uncertain": {
+                    "description": "Why the call carries a question mark: a case the annotator judges uncertain and wants to discuss with the user. weak_markers: the label's own markers are in few cells or missing. out_of_scope: a claim the label rests on holds in another context. competing: an alternative is open. The rationale says which clusters, where they differ. The size of a cluster is no reason by itself.",
+                    "type": "array",
+                    "items": { "enum": ["weak_markers", "out_of_scope", "competing"] },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
+                "rationale": {
+                    "description": "The argument in a sentence or two, where the fields do not make it by themselves. No numbers: they are in the fields.",
+                    "type": "string"
+                },
+                "reviews": {
+                    "type": "array",
+                    "items": { "$ref": "#/$defs/review" },
+                    "minItems": 1
+                }
+            }
+        },
+        "review": {
+            "description": "A person's decision.",
+            "type": "object",
+            "required": ["by", "date", "verdict"],
+            "additionalProperties": false,
+            "properties": {
+                "by": { "type": "string" },
+                "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+                "verdict": { "enum": ["agree", "disagree"] },
+                "note": { "type": "string" }
+            }
+        }
+    }
+}

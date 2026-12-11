@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/quadbio/cell-type-annotation/main/src/cell_type_annotation/schemas/level.schema.json
+# Level 2 of the example annotation of PBMC 3k. Clusters no call names keep their level-1 label.
+
+vocabulary: skills/cell-type-annotation/examples/markers.yaml
+adds: the subtype
+terms: cell_types
+follows: L1
+rule: >-
+  Within each level-1 cell type, the subtype whose markers are in clearly more of the cluster's cells than in its
+  siblings; where the marker file names no marker of a subtype, the coarser term.
+
+calls:
+  - clusters: ["0"]
+    cells:    [1144]
+    label: CD4 T cell
+    markers:
+      CD4 T cell:
+        CD4:  [10]
+    lacks:
+      CD8 T cell:
+        CD8A: [10]
+    uncertain: [weak_markers]
+    rationale: >-
+      CD4 is in few cells, CD8A in as few, while the other T-cell cluster has CD8A in about half its cells.
+
+  - clusters: ["3"]
+    cells:    [316]
+    label: CD8 T cell
+    markers:
+      CD8 T cell:
+        CD8A: [49]
+
+  - clusters: ["1"]
+    cells:    [480]
+    label: Monocyte
+    markers:
+      Monocyte:
+        CD14:   [66]
+    lacks:
+      CD16 monocyte:
+        FCGR3A: [15]
+    rationale: The marker file has no marker of CD14 monocytes, so the cluster without FCGR3A stays Monocyte.
+
+  - clusters: ["5"]
+    cells:    [150]
+    label: CD16 monocyte
+    markers:
+      CD16 monocyte:
+        FCGR3A: [96]
+
+  - clusters: ["6"]
+    cells:    [37]
+    label: Dendritic cell
+    markers:
+      Dendritic cell:
+        FCER1A: [84]

@@ -1,164 +1,198 @@
-"""The signed, sourced marker table, and the rule for which markers a figure shows.
+"""The marker file: read and check it, walk its term trees, list its claims."""
 
-One table, ``results/markers.csv``, holds every curated marker of the run: one row per
-``(level, node, gene)`` with its ``sign`` (``pos``, or ``neg`` for a gene whose presence argues
-against the type) and its ``source`` and ``pmid``. The assumptions ledger signs it off level by
-level, and it is the whitelist from which :func:`display_markers` picks what a figure shows.
-"""
+import json
+from importlib.resources import files
+from pathlib import Path
 
-from collections.abc import Iterable, Mapping
-from os import PathLike
-
-import numpy as np
 import pandas as pd
+import yaml
 
-from cell_type_annotation.hierarchy import LabelHierarchy
+SECTIONS = ("cell_types", "structures", "states")
+PARENT = {"cell_types": "is_a", "structures": "part_of", "states": "is_a"}
 
-MARKER_COLUMNS = ("level", "node", "gene", "sign", "source", "pmid", "note")
-REQUIRED_COLUMNS = ("level", "node", "gene", "sign")
 
-#: Labels that mean "no identity", drawn with the ∅ flag rather than given markers.
-UNKNOWN_LABELS = frozenset({"unknown", "unassigned"})
+class _Loader(yaml.SafeLoader):
+    """YAML without implicit dates: a date stays the string the schemas expect."""
 
-#: What each flag symbol means, for the figure's key.
-FLAGS = {
-    "†": "canonical markers off-panel",
-    "−": "no canonical marker separates it from its siblings",
-    "∅": "unassigned",
+
+_Loader.yaml_implicit_resolvers = {
+    key: [(tag, regexp) for tag, regexp in resolvers if tag != "tag:yaml.org,2002:timestamp"]
+    for key, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
 }
 
 
-def read_markers(source: str | PathLike | pd.DataFrame) -> pd.DataFrame:
-    """Read and validate the signed marker table.
+def load_yaml(path: str | Path) -> dict:
+    """A YAML file, dates kept as strings."""
+    return yaml.load(Path(path).read_text(), Loader=_Loader)  # noqa: S506 (a SafeLoader)
 
-    Parameters
-    ----------
-    source
-        Path to the CSV, or the frame itself.
 
-    Returns
-    -------
-    The table with all of :data:`MARKER_COLUMNS` (missing optional ones filled with ``""``),
-    ``sign`` lower-cased, plus any extra columns.
+def schema(name: str) -> dict:
+    """One of the package's JSON schemas: ``"markers"`` or ``"level"``."""
+    return json.loads(files("cell_type_annotation").joinpath("schemas", f"{name}.schema.json").read_text())
+
+
+def repository_root(path: str | Path) -> Path:
+    """The repository that holds ``path``: the nearest parent with a ``.git``."""
+    path = Path(path).resolve()
+    for parent in (path, *path.parents):
+        if (parent / ".git").exists():
+            return parent
+    raise ValueError(f"{path} is in no git repository")
+
+
+def read(path: str | Path) -> dict:
+    """A marker file, checked against its schema and for what the schema cannot express.
+
+    A local file (``extends``) is merged into the central file it names, a path from the repository root: its terms,
+    claims and references are added, and the central claims it ``excludes`` are removed. A local claim carries
+    ``"local": True``.
 
     Raises
     ------
     ValueError
-        If a required column is missing, a sign is not ``pos``/``neg``, or a gene appears more
-        than once for the same node.
+        Listing every term, parent or reference that does not resolve, every cycle and every duplicate claim; for a
+        local file also every term or reference it repeats from the central file and every exclusion that matches no
+        central claim.
     """
-    df = source.copy() if isinstance(source, pd.DataFrame) else pd.read_csv(source, dtype=str, keep_default_na=False)
-    missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
-    if missing:
-        raise ValueError(f"Marker table is missing columns {missing}; expected {list(MARKER_COLUMNS)}")
-    for column in MARKER_COLUMNS:
-        df[column] = df[column].fillna("").astype(str).str.strip() if column in df.columns else ""
-    df["sign"] = df["sign"].str.lower()
-    bad = sorted(set(df["sign"]) - {"pos", "neg"})
-    if bad:
-        raise ValueError(f"`sign` must be 'pos' or 'neg', got {bad}")
-    repeated = df[df.duplicated(["level", "node", "gene"], keep=False)]
-    if not repeated.empty:
-        keys = sorted(set(map(tuple, repeated[["level", "node", "gene"]].to_numpy())))
-        raise ValueError(
-            f"Genes listed more than once for one node, or with both signs: {keys}. "
-            "List each gene once per node and join several sources with ';'."
-        )
-    return df[[*MARKER_COLUMNS, *(c for c in df.columns if c not in MARKER_COLUMNS)]]
+    import jsonschema
+
+    content = load_yaml(path)
+    jsonschema.validate(content, schema("markers"))
+    errors = []
+    if "extends" in content:
+        central_path = Path(content["extends"])
+        if not central_path.is_absolute():
+            central_path = repository_root(path) / central_path
+        central = load_yaml(central_path)
+        jsonschema.validate(central, schema("markers"))
+        if "extends" in central:
+            raise ValueError(f"{path}: {central_path} extends another file; a local file extends the central file")
+        content = _merge(central, content, errors)
+    errors += _problems(content)
+    if errors:
+        raise ValueError(f"{path}: {len(errors)} problems:\n" + "\n".join(errors))
+    return content
 
 
-def _is_unknown(label: str) -> bool:
-    return label.strip().lower() in UNKNOWN_LABELS or label.strip().lower().startswith("unknown")
+def _merge(central: dict, local: dict, errors: list[str]) -> dict:
+    """The central file with a local file's additions and exclusions; conflicts go to ``errors``."""
+    merged = {"scope": local["scope"], "central_scope": central["scope"], "extends": local["extends"]}
+    for key in (*SECTIONS, "references"):
+        repeated = sorted(set(central.get(key, {})) & set(local.get(key, {})))
+        errors += [f"{key} {name}: in the central file already" for name in repeated]
+        merged[key] = central.get(key, {}) | local.get(key, {})
+    excluded = {(e["gene"], e["marks"]) for e in local.get("excludes", [])}
+    central_claims = {(c["gene"], c["marks"]) for c in central["markers"]}
+    errors += [f"excludes {g} marks {t}: no claim of the central file" for g, t in sorted(excluded - central_claims)]
+    merged["markers"] = [c for c in central["markers"] if (c["gene"], c["marks"]) not in excluded]
+    merged["markers"] += [claim | {"local": True} for claim in local.get("markers", [])]
+    merged["excludes"] = local.get("excludes", [])
+    return merged
 
 
-def display_markers(
-    scores: pd.DataFrame,
-    hierarchy: LabelHierarchy,
-    markers: pd.DataFrame,
-    var_names: Iterable[str],
-    *,
-    level_keys: Mapping[str, str] | None = None,
-    min_margin: float = 10.0,
-    n: int = 2,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Pick the canonical markers a hierarchy figure shows, and flag the nodes that have none.
-
-    A node shows a gene when it is one of the node's curated positive markers, its detection
-    margin over the pooled siblings is at least ``min_margin`` points, and no single sibling
-    detects it more widely. The best ``n`` by margin are shown. A node where none passes is
-    flagged, never given a data-driven substitute:
-
-    - ``∅``: an unknown or unassigned node;
-    - ``†``: its canonical markers are all off the panel;
-    - ``−``: no measured canonical marker separates it from its siblings (or none was curated).
-
-    A ``−`` flag on a confident call is evidence for the critics: the markers the call was signed
-    off on do not separate it from its siblings in this data.
-
-    Parameters
-    ----------
-    scores
-        :func:`~cell_type_annotation.hierarchy.hierarchy_markers` output, run with
-        ``include_genes`` set to every measured positive marker, so each one has a row on every node.
-    hierarchy
-        The hierarchy the scores were computed on.
-    markers
-        Signed marker table (:func:`read_markers`).
-    var_names
-        The genes measured.
-    level_keys
-        Maps the table's ``level`` values to the hierarchy's ``obs`` columns, e.g.
-        ``{"L1": "annot_L1_v1"}``. Defaults to identity.
-    min_margin
-        Minimum ``det_in - det_out``, in percentage points.
-    n
-        Markers shown per node.
-
-    Returns
-    -------
-    ``(shown, flags)``. ``shown`` has one row per displayed gene (``level, node, gene, score,
-    det_in, det_out, det_best_sibling, rank, source, pmid``) and is what
-    :func:`~cell_type_annotation.pl.annotation_hierarchy` takes as ``markers``. ``flags`` has one
-    row per flagged node: ``level, node, symbol, reason``.
-    """
-    level_keys = dict(level_keys or {})
-    present = set(map(str, var_names))
-    positives = markers[markers["sign"] == "pos"].assign(level=lambda d: d["level"].map(lambda v: level_keys.get(v, v)))
-    det_in = scores.set_index(["level", "node", "gene"])["det_in"]
-
-    shown, flags = [], []
-    for level, node in hierarchy.iter_nodes(levels=hierarchy.levels):
-        if _is_unknown(node):  # before the sibling test: an Unknown is often an only child
-            flags.append((level, node, "∅", "unassigned"))
-            continue
-        siblings = hierarchy.siblings_of(level, node)
-        if not siblings:
-            continue
-        canonical = positives[(positives["level"] == level) & (positives["node"] == node)]
-        measured = canonical[canonical["gene"].isin(present)]
-        if canonical.empty:
-            flags.append((level, node, "−", "no canonical marker curated"))
-            continue
-        if measured.empty:
-            flags.append((level, node, "†", f"off-panel: {', '.join(canonical['gene'])}"))
-            continue
-
-        candidates = []
-        for gene, source, pmid in measured[["gene", "source", "pmid"]].itertuples(index=False):
-            hit = scores[(scores["level"] == level) & (scores["node"] == node) & (scores["gene"] == gene)]
-            if hit.empty:
-                raise ValueError(
-                    f"No score for {gene!r} on {level} / {node}; pass it to hierarchy_markers' include_genes"
+def _problems(content: dict) -> list[str]:
+    """What the schema cannot check: names that do not resolve, cycles, duplicate claims."""
+    errors = []
+    references = content.get("references", {})
+    sections = {s: content.get(s, {}) for s in SECTIONS}
+    seen: dict[str, str] = {}
+    for section, terms in sections.items():
+        for term, entry in terms.items():
+            if term in seen:
+                errors.append(f"{term} is in both {seen[term]} and {section}")
+            seen[term] = section
+            if "part_of" in entry and section != "structures" or "is_a" in entry and section == "structures":
+                errors.append(
+                    f"{section} {term}: {'part_of' if 'part_of' in entry else 'is_a'} belongs to another section"
                 )
-            best_sibling = max(det_in.get((level, s, gene), np.nan) for s in siblings)
-            row = hit.iloc[0]
-            if row["score"] >= min_margin and row["det_in"] > best_sibling:
-                candidates.append((row["score"], gene, row["det_in"], row["det_out"], best_sibling, source, pmid))
-        if not candidates:
-            flags.append((level, node, "−", f"measured but not separating: {', '.join(measured['gene'])}"))
-            continue
-        for rank, (score, gene, d_in, d_out, best, source, pmid) in enumerate(sorted(candidates, reverse=True)[:n], 1):
-            shown.append((level, node, gene, score, d_in, d_out, best, rank, source, pmid))
+            parent = entry.get(PARENT[section])
+            if parent is not None and parent not in terms:
+                errors.append(f"{section} {term}: parent {parent} is no term of {section}")
+            errors += [f"{section} {term}: no reference {r}" for r in entry.get("refs", []) if r not in references]
+            errors += [
+                f"{section} {term}: any_of {t} is no term of {section}"
+                for t in entry.get("any_of", [])
+                if t not in terms
+            ]
+    if not errors:
+        for section, terms in sections.items():
+            for term in terms:
+                chain = [term]
+                while (parent := terms[chain[-1]].get(PARENT[section])) is not None:
+                    if parent in chain:
+                        errors.append(f"{section}: cycle {' -> '.join([*chain, parent])}")
+                        break
+                    chain.append(parent)
+    claims = set()
+    for i, claim in enumerate(content.get("markers", [])):
+        where = f"claim {i + 1} ({claim['gene']} marks {claim['marks']})"
+        if claim["marks"] not in seen:
+            errors.append(f"{where}: {claim['marks']} is no term")
+        for key, section in (("in_cell_types", "cell_types"), ("in_structures", "structures")):
+            errors += [
+                f"{where}: {t} is no term of {section}" for t in claim.get(key, []) if t not in sections[section]
+            ]
+        errors += [f"{where}: no reference {r}" for r in claim.get("refs", []) if r not in references]
+        key = (
+            claim["gene"],
+            claim["marks"],
+            tuple(claim.get("in_cell_types", [])),
+            tuple(claim.get("in_structures", [])),
+        )
+        if key in claims:
+            errors.append(f"{where}: duplicate claim")
+        claims.add(key)
+    return errors
 
-    shown_cols = ["level", "node", "gene", "score", "det_in", "det_out", "det_best_sibling", "rank", "source", "pmid"]
-    return pd.DataFrame(shown, columns=shown_cols), pd.DataFrame(flags, columns=["level", "node", "symbol", "reason"])
+
+def section(markers: dict, term: str) -> str | None:
+    """The section of the marker file that holds ``term``, or None."""
+    return next((s for s in SECTIONS if term in markers.get(s, {})), None)
+
+
+def above(markers: dict, term: str) -> list[str]:
+    """A term and the terms above it, nearest first; empty for a name that is no term."""
+    where = section(markers, term)
+    chain = []
+    while where and term is not None:
+        chain.append(term)
+        term = markers[where][term].get(PARENT[where])
+    return chain
+
+
+def members(markers: dict, term: str) -> list[str]:
+    """The terms a combined term (``any_of``) stands for; a plain term stands for itself."""
+    where = section(markers, term)
+    return markers[where][term].get("any_of", [term]) if where else [term]
+
+
+def related(markers: dict, a: str, b: str) -> bool:
+    """Whether one term is the other or above it; a combined term is related to whatever one of its members is."""
+    return any(
+        x in above(markers, y) or y in above(markers, x)
+        for x in {a, *members(markers, a)}
+        for y in {b, *members(markers, b)}
+    )
+
+
+def claims(markers: dict, *, gene: str | None = None, term: str | None = None) -> pd.DataFrame:
+    """The marker file's claims, optionally of one gene and/or for one term.
+
+    With the contexts they hold in, their references or the central gene they stand in for, and whether they come
+    from the central or the local file.
+    """
+    rows = [
+        {
+            "gene": m["gene"],
+            "marks": m["marks"],
+            "in_cell_types": ", ".join(m.get("in_cell_types", [])),
+            "in_structures": ", ".join(m.get("in_structures", [])),
+            "refs": ", ".join(m.get("refs", [])),
+            "proxy_for": m.get("proxy_for", ""),
+            "source": "local" if m.get("local") else "central",
+        }
+        for m in markers["markers"]
+        if (gene is None or m["gene"] == gene) and (term is None or m["marks"] == term)
+    ]
+    columns = ["gene", "marks", "in_cell_types", "in_structures", "refs", "proxy_for", "source"]
+    return pd.DataFrame(rows, columns=columns)
