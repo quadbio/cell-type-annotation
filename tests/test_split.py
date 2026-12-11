@@ -32,6 +32,22 @@ def test_subcluster_deterministic(adata):
     assert set(parts[~parts.str.startswith("0.")]) == {"1", "2", "3"}
 
 
+def test_subcluster_reads_stored_parts(adata):
+    cells = adata.obs_names[adata.obs["leiden"] == "0"]
+    stored = adata.obs["leiden"].astype(str)
+    stored[cells[:25]] = "0.0.1"  # a part of a later split: cut back to this split's "0.0"
+    stored[cells[25:]] = "0.1"
+    read = adata.copy()
+    subcluster(read, "leiden", "0", resolution=1.0, stored=stored)
+    assert read.obs["leiden"].astype(str)[cells].value_counts().to_dict() == {"0.0": 25, "0.1": 15}
+
+    stored[cells[0]] = "0"  # a cell the earlier run did not split: the split is computed
+    computed, fresh = adata.copy(), adata.copy()
+    subcluster(computed, "leiden", "0", genes=["CD3E", "CD4", "CD8A"], stored=stored)
+    subcluster(fresh, "leiden", "0", genes=["CD3E", "CD4", "CD8A"])
+    assert (computed.obs["leiden"] == fresh.obs["leiden"]).all()
+
+
 def test_min_cells(adata):
     with pytest.raises(ValueError, match=r"fewer than 5 cells: \{'0.1': 4\}"):
         split_by_expression(adata, "leiden", "0", ["CD4"], min_cells=5, layer="counts")

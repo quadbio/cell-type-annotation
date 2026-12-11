@@ -63,6 +63,20 @@ def test_split_inherits(adata, markers, write):
         lv.apply(adata, "leiden", [write("L1.yaml", l1()), write("L2.yaml", l2(splits=wrong, calls=calls))], markers)
 
 
+def test_apply_reads_stored_splits(adata, markers, write):
+    # the parts of a Leiden split are read from an earlier run, and still checked against the level file
+    stored = adata.obs["leiden"].astype(str)
+    stored[stored == "0"] = ["0.0"] * 30 + ["0.1"] * 10
+    split = {"0": {"reason": "two kinds", "leiden": {"resolution": 1.0}, "parts": {"0.0": 30, "0.1": 10}}}
+    calls = [{"clusters": ["0.1"], "cells": [10], "label": "CD8 T cell"}]
+    paths = [write("L1.yaml", l1()), write("L2.yaml", l2(splits=split, calls=calls))]
+    labels = lv.apply(adata, "leiden", paths, markers, stored=stored)
+    assert (labels["cluster"] == stored).all()
+    stored[stored == "0.1"] = "0.0"  # an earlier run that disagrees with the level file
+    with pytest.raises(ValueError, match="split of 0"):
+        lv.apply(adata, "leiden", paths, markers, stored=stored)
+
+
 def test_read_rejects(markers, write):
     call = {"clusters": ["2"], "cells": [20], "label": "B cell", "markers": {"B cell": {"CD3E": [0]}}}
     with pytest.raises(ValueError, match="CD3E is no claim of the marker file for B cell"):
@@ -167,13 +181,10 @@ def test_nesting(adata, markers, write):
     assert lv.nesting(labels, markers).empty
     labels["L3"] = "Head"
     labels["L4"] = labels["cluster"].map({"0": "Dorsal", "1": "Tail", "2": "Head", "3": "Body"})
-    labels["L5"] = labels["cluster"].map({"0": "Ventral", "1": "Tail", "2": "Head", "3": "Body"})
     found = lv.nesting(labels, markers)
-    # cluster 0: Dorsal and Ventral both cross and do not nest; Head with either is exempt
-    # cluster 1: Head and Tail do not nest, twice
+    # Head nests with Head and with Body above it, not with Dorsal or Tail beside it; cell types never with structures
     assert sorted(map(tuple, found[["cluster", "label", "other_label"]].values)) == [
-        ("0", "Dorsal", "Ventral"),
-        ("1", "Head", "Tail"),
+        ("0", "Head", "Dorsal"),
         ("1", "Head", "Tail"),
     ]
 
@@ -229,5 +240,4 @@ def test_against_and_combined_labels(adata, write, tmp_path):
     assert statements.loc["markers", "relation"] == "a member of the label"
     assert statements.loc["against", "relation"] == "the tail lies next to it (M, 2026-12-10)"
     labels["L3"] = labels["cluster"].map({"0": "Head", "1": "Tail", "2": "Head", "3": "Body"})
-    labels["L4"] = labels["cluster"].map({"0": "Head", "1": "Dorsal", "2": "Head", "3": "Body"})
-    assert lv.nesting(labels, markers).empty  # Head/Tail nests with Tail; Dorsal crosses
+    assert lv.nesting(labels, markers).empty  # Head/Tail nests with Tail

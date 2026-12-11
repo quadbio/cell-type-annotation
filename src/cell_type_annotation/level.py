@@ -98,8 +98,12 @@ def apply(
     *,
     layer: str | None = None,
     counts_layer: str | None = None,
+    stored: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Apply level files in order: run each level's splits, then label every cluster.
+
+    Leiden splits differ between CPU types: store the returned ``cluster`` once, and pass it as ``stored`` to every
+    later run, which reads a split's parts from it instead of computing them (``split.subcluster``).
 
     A cluster no call of a level names keeps the label of the level it ``follows``, cell by cell, so the parts of a
     later split keep the labels of the levels before it. ``layer`` holds log-normalized expression for Leiden splits,
@@ -125,7 +129,7 @@ def apply(
             for cluster, spec in content.get("splits", {}).items():
                 min_cells = spec.get("min_cells")
                 if "leiden" in spec:
-                    subcluster(adata, _TMP, cluster, **spec["leiden"], min_cells=min_cells, layer=layer)
+                    subcluster(adata, _TMP, cluster, **spec["leiden"], min_cells=min_cells, stored=stored, layer=layer)
                 else:
                     split_by_expression(
                         adata, _TMP, cluster, **spec["expression"], min_cells=min_cells, layer=counts_layer
@@ -368,8 +372,7 @@ def nesting(labels: pd.DataFrame, markers: dict) -> pd.DataFrame:
     """Clusters whose labels do not nest across levels; empty when all do.
 
     Two labels of one cluster from the same section of the marker file nest when one is the other or above it.
-    Labels from different sections never conflict, and a pair where exactly one term ``crosses`` is exempt.
-    ``labels`` is the output of ``apply``; states are ignored.
+    Labels from different sections never conflict. ``labels`` is the output of ``apply``; states are ignored.
     """
     levels = _levels(labels)
     per_cluster = labels[levels].groupby(labels["cluster"].astype(str).to_numpy()).first().map(term)
@@ -380,8 +383,6 @@ def nesting(labels: pd.DataFrame, markers: dict) -> pd.DataFrame:
                 a, b = row[a_level], row[b_level]
                 where = mk.section(markers, a)
                 if where is None or where != mk.section(markers, b) or mk.related(markers, a, b):
-                    continue
-                if markers[where][a].get("crosses", False) != markers[where][b].get("crosses", False):
                     continue
                 rows.append({"cluster": c, "level": a_level, "label": a, "other_level": b_level, "other_label": b})
     return pd.DataFrame(rows, columns=["cluster", "level", "label", "other_level", "other_label"])

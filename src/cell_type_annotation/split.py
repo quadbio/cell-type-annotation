@@ -37,6 +37,7 @@ def subcluster(
     resolution: float | None = None,
     seed: int | None = None,
     min_cells: int | None = None,
+    stored: pd.Series | None = None,
     layer: str | None = None,
 ) -> None:
     """Split one cluster of ``adata.obs[key]`` in place into ``<cluster>.0``, ``<cluster>.1``, ... (largest first).
@@ -44,6 +45,9 @@ def subcluster(
     Leiden on a kNN graph of the cluster's own cells, on the PCA of its ``n_top_genes`` most variable genes, or of
     ``genes`` where the split is to follow genes informative for it. ``layer`` holds log-normalized expression
     (default ``X``). Arguments left out take their value from ``settings``; a part smaller than ``min_cells`` fails.
+
+    Leiden's parts can differ between CPU types, so a split is computed once and then read: ``stored``, each cell's
+    cluster from an earlier run, gives the parts where it has them for every cell of the cluster.
     """
     import scanpy as sc
 
@@ -54,6 +58,12 @@ def subcluster(
     cells = adata.obs_names[adata.obs[key].astype(str) == cluster]
     if len(cells) == 0:
         raise ValueError(f"no cluster {cluster} in obs[{key!r}]")
+    if stored is not None:
+        known = stored.reindex(cells).astype(str)
+        if known.str.startswith(cluster + ".").all():
+            depth = cluster.count(".") + 2  # the parts' number of fields; a later split's parts are cut back to them
+            _relabel(adata, key, cells, known.str.split(".").str[:depth].str.join("."), min_cells)
+            return
     sub = ad.AnnData(
         X=adata[cells].X if layer is None else adata[cells].layers[layer], var=pd.DataFrame(index=adata.var_names)
     )

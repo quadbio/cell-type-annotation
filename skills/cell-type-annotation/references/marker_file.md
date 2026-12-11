@@ -10,8 +10,7 @@ lets editors check it); example: `examples/markers.yaml`. Name it in the project
 - **`scope`**: species, system, stage and technology the claims were read for.
 - **Terms** in up to three trees: `cell_types` (Cell Ontology, `is_a`), `structures` (Uberon, `part_of`) and `states`
   (cycling, stressed, low quality; GO or PATO). Ids from the knowledgebase MCP's ontology tools, `null` where none
-  fits. `crosses: true` marks a term that combines with any other of its tree, such as a dorso-ventral plate;
-  `any_of` a combined term, such as Midbrain/Hindbrain, for cells clearly of one of several terms.
+  fits. `any_of` makes a combined term, such as Midbrain/Hindbrain, for cells clearly of one of several terms.
 - **`definition`**, once an annotation needs one: what a cell must show to get the label.
 - **Claims** (`markers`): the gene is higher in `marks` than in the other cells, among the `in_cell_types` and
   `in_structures` given; a gene that marks several terms has a claim for each.

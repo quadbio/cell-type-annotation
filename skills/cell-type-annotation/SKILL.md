@@ -101,7 +101,8 @@ rounded; `check` recomputes it, so a file cannot go stale.
 3. **Split** a cluster that holds mixed identities, i.e. markers of two labels each in a part of its cells:
    Leiden on its own cells (all variable genes, or genes informative for the split), or along the expression of one or
    more markers. A part smaller than `settings.min_cells` fails: split coarser, or set `min_cells` for the split with
-   its reason. Record the split, with its reason, in the level file; `apply` reruns it, and the parts keep the labels
+   its reason. Leiden's parts differ between CPU types: store each cell's `cluster` from `apply` once, in the task's
+   outputs, and pass it as `stored` from then on. Record the split, with its reason, in the level file; `apply` reruns it, and the parts keep the labels
    of earlier levels.
 4. **Write the level file:** a call per set of clusters with one label and one reason; `draft` fills in the numbers.
    Give the level's `rule` in words. Then `apply` and `check`, which fails on any number that differs from the data,
@@ -115,6 +116,4 @@ rounded; `check` recomputes it, so a file cannot go stale.
 
 ## Finish
 
-After the last level, the hierarchy holds no line marked ✗. A term that cuts across the others of its tree, such as
-the dorso-ventral plates of the neural tube, carries `crosses: true` in the marker file. Then write the labels back,
-once.
+After the last level, the hierarchy holds no line marked ✗. Then write the labels back, once.
