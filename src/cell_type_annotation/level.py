@@ -24,9 +24,18 @@ def name(call: dict) -> str:
     return f"{call['label']} ({call['state']})" if "state" in call else call["label"]
 
 
-def term(label: str) -> str:
-    """The marker-file term of a written label, without its state."""
-    return label.split(" (")[0]
+def term(label: str, markers: dict) -> str:
+    """The marker-file term of a written label: without the state in parentheses that ``name`` appends."""
+    head, _, tail = label.rpartition(" (")
+    return head if head and tail.endswith(")") and tail[:-1] in markers.get("states", {}) else label
+
+
+def _aligned(cluster: pd.Series, cells: pd.Index) -> np.ndarray:
+    """``cluster`` in the order of ``cells``, matched by cell name, not by position."""
+    aligned = cluster.reindex(cells)
+    if aligned.isna().any():
+        raise ValueError(f"{int(aligned.isna().sum())} cells have no cluster")
+    return aligned.astype(str).to_numpy()
 
 
 def read(path: str | Path, markers: dict) -> dict:
@@ -188,16 +197,17 @@ def _detected(adata: ad.AnnData, genes: Iterable[str], layer: str | None) -> pd.
 
 def _shares(detected: pd.DataFrame, cluster: pd.Series, clusters: Sequence[str]) -> pd.DataFrame:
     """Per gene (rows) and cluster (columns), the cells with the gene, in percent, rounded."""
-    means = detected.groupby(cluster.to_numpy()).mean() * 100
+    means = detected.groupby(_aligned(cluster, detected.index)).mean() * 100
     return means.loc[list(clusters)].T.round().astype(int)
 
 
 def _observed(adata: ad.AnnData, cluster: pd.Series, clusters: Sequence[str], spec: dict, key: str | None) -> list:
     values = adata.obs[spec["obs"]]
+    groups = _aligned(cluster, adata.obs_names)
     if "counts" in spec:
-        per = values.astype(str).isin(spec["counts"][key]).groupby(cluster.to_numpy()).mean() * 100
+        per = values.astype(str).isin(spec["counts"][key]).groupby(groups).mean() * 100
     else:
-        per = values.groupby(cluster.to_numpy()).agg(spec["statistic"])
+        per = values.groupby(groups).agg(spec["statistic"])
     return [round(float(per[c])) for c in clusters]
 
 
@@ -273,7 +283,7 @@ def check(
     earlier = levels[: levels.index(level) + 1]
     cluster = labels[level + CLUSTER].astype(str)
     sizes = cluster.value_counts()
-    per_cluster = labels[earlier].groupby(cluster.to_numpy()).first().map(term)
+    per_cluster = labels[earlier].groupby(cluster.to_numpy()).first().map(lambda x: term(x, markers))
     observations = content.get("observations", {})
     by_claim: dict[tuple[str, str], list[dict]] = {}
     for m in markers["markers"]:
@@ -378,7 +388,9 @@ def nesting(labels: pd.DataFrame, markers: dict) -> pd.DataFrame:
     Labels from different sections never conflict. ``labels`` is the output of ``apply``; states are ignored.
     """
     levels = _levels(labels)
-    per_cluster = labels[levels].groupby(labels["cluster"].astype(str).to_numpy()).first().map(term)
+    per_cluster = (
+        labels[levels].groupby(labels["cluster"].astype(str).to_numpy()).first().map(lambda x: term(x, markers))
+    )
     rows = []
     for c, row in per_cluster.iterrows():
         for i, a_level in enumerate(levels):

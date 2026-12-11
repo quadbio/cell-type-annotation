@@ -184,6 +184,15 @@ def test_draft_passes_check(adata, markers, write):
     content["calls"][1] = call
     paths, labels = _labels(adata, markers, write, l1(), content)
     lv.check(adata, labels, paths[1], markers)
+    # the clusters are matched to the cells by name: a reordered series gives the same numbers
+    assert lv.draft(adata, labels["cluster"].iloc[::-1], spec, observations=observations) == call
+
+
+def test_term():
+    vocabulary = {"states": {"cycling": {"id": None}}}
+    assert lv.term("CD8 T cell (cycling)", vocabulary) == "CD8 T cell"
+    assert lv.term("T cell (CD4)", vocabulary) == "T cell (CD4)"  # parentheses of the term's own name
+    assert lv.term("T cell (CD4) (cycling)", vocabulary) == "T cell (CD4)"
 
 
 def test_nesting(adata, markers, write):
