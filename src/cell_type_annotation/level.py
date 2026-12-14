@@ -52,6 +52,7 @@ def read(path: str | Path, markers: dict) -> dict:
     content = mk.load_yaml(path)
     jsonschema.validate(content, mk.schema("level"))
     claimed = {(m["gene"], m["marks"]) for m in markers["markers"]}
+    sets = content.get("gene_sets", {})
     observations = content.get("observations", {})
     errors = []
     for i, call in enumerate(content["calls"]):
@@ -74,8 +75,8 @@ def read(path: str | Path, markers: dict) -> dict:
                 ):
                     errors.append(f"{where}: {t} is neither related to the label, its state, nor under alternatives")
                 for gene, numbers in by_gene.items():
-                    if (gene, t) not in claimed:
-                        errors.append(f"{where}: {gene} is no claim of the marker file for {t}")
+                    if unclaimed := [g for g in sets.get(gene, [gene]) if (g, t) not in claimed]:
+                        errors.append(f"{where}: {', '.join(unclaimed)} is no claim of the marker file for {t}")
                     if len(numbers) != n:
                         errors.append(f"{where}: {len(numbers)} numbers for {gene}")
         for t in alternatives:
@@ -187,12 +188,16 @@ def _levels(labels: pd.DataFrame) -> list[str]:
     return [c for c in labels.columns if c != "cluster" and not c.endswith((UNCERTAIN, CLUSTER))]
 
 
-def _detected(adata: ad.AnnData, genes: Iterable[str], layer: str | None) -> pd.DataFrame:
-    genes = list(dict.fromkeys(genes))
+def _detected(adata: ad.AnnData, names: Iterable[str], layer: str | None, sets: dict | None = None) -> pd.DataFrame:
+    """Per cell and gene, or gene set (any of its genes), whether the cell has at least one count."""
+    sets = sets or {}
+    names = list(dict.fromkeys(names))
+    genes = list(dict.fromkeys(g for n in names for g in sets.get(n, [n])))
     sub = adata[:, genes]
     values = sub.X if layer is None else sub.layers[layer]
     values = values.toarray() if hasattr(values, "toarray") else np.asarray(values)
-    return pd.DataFrame(values > 0, index=adata.obs_names, columns=genes)
+    has = pd.DataFrame(values > 0, index=adata.obs_names, columns=genes)
+    return pd.DataFrame({n: has[sets[n]].any(axis=1) if n in sets else has[n] for n in names}, index=has.index)
 
 
 def _shares(detected: pd.DataFrame, cluster: pd.Series, clusters: Sequence[str]) -> pd.DataFrame:
@@ -228,6 +233,7 @@ def draft(
     call: dict,
     *,
     observations: dict | None = None,
+    gene_sets: dict | None = None,
     layer: str | None = None,
 ) -> dict:
     """A call with its numbers filled in from the data, for the level file.
@@ -235,6 +241,7 @@ def draft(
     ``call`` is written without numbers: ``clusters``, ``label``, and the other fields as they go into the file,
     except that ``markers`` and ``lacks`` map each term to a list of genes, and ``observed`` is a list of names of
     ``observations`` (the level file's entries); for one with ``counts``, every name it counts is filled in.
+    ``gene_sets`` are the level file's: a set's name stands where a gene would.
     ``cluster`` holds each cell's cluster: ``apply(...)["cluster"]``, or the clustering itself before a first level
     file exists. ``layer`` holds the expression whose zeros mean no count (default ``X``).
     """
@@ -244,7 +251,7 @@ def draft(
     blocks = [b for b in ("markers", "lacks") if b in call]
     genes = [g for b in blocks for gs in call[b].values() for g in gs]
     if genes:
-        shares = _shares(_detected(adata, genes, layer), cluster, clusters)
+        shares = _shares(_detected(adata, genes, layer, gene_sets), cluster, clusters)
         for b in blocks:
             out[b] = {t: {g: shares.loc[g].tolist() for g in gs} for t, gs in call[b].items()}
     if "observed" in call:
@@ -263,8 +270,10 @@ def check(
     """Hold a level file against the data and the marker file.
 
     Checks the cells and every number against the data; what the evidence means is the reviewer's to judge, and a
-    question mark the agent's. ``labels`` is the output of ``apply`` with this level among its columns; ``layer``
-    holds the expression whose zeros mean no count (default ``X``).
+    question mark the agent's, with one exception: a marker of the label, or of a term above it, used outside its
+    claim's context needs ``out_of_scope`` under ``uncertain``. Where an observation lists ``uncounted``, every
+    category of its column must be counted under a name or listed there. ``labels`` is the output of ``apply`` with
+    this level among its columns; ``layer`` holds the expression whose zeros mean no count (default ``X``).
 
     Returns
     -------
@@ -285,15 +294,21 @@ def check(
     sizes = cluster.value_counts()
     per_cluster = labels[earlier].groupby(cluster.to_numpy()).first().map(lambda x: term(x, markers))
     observations = content.get("observations", {})
+    sets = content.get("gene_sets", {})
     by_claim: dict[tuple[str, str], list[dict]] = {}
     for m in markers["markers"]:
         by_claim.setdefault((m["gene"], m["marks"]), []).append(m)
     calls = content["calls"]
     named = {g for call in calls for b in ("markers", "lacks") for gs in call.get(b, {}).values() for g in gs}
     uncited = {m["gene"] for call in calls for m in markers["markers"] if m["marks"] == call["label"]}
-    measured = sorted((named | uncited) & set(adata.var_names))
-    detected = _detected(adata, measured, layer)
+    measured = sorted(n for n in named | uncited if set(sets.get(n, [n])) <= set(adata.var_names))
+    detected = _detected(adata, measured, layer, sets)
     errors, rows = [], []
+    for kind, spec in observations.items():
+        if "uncounted" in spec:  # counted in full: every category is under a name, or stands for none
+            listed = {c for categories in spec["counts"].values() for c in categories} | set(spec["uncounted"])
+            if left := sorted(set(adata.obs[spec["obs"]].dropna().astype(str)) - listed):
+                errors.append(f"{level}: {kind}: categories under no name, nor uncounted: {left}")
     for i, call in enumerate(calls):
         clusters, label = call["clusters"], call["label"]
         where = f"{level}, call {i + 1} ({name(call)}: {', '.join(clusters)})"
@@ -328,7 +343,7 @@ def check(
                     actual = shares.loc[gene].tolist()
                     if list(by_gene[gene]) != actual:
                         errors.append(f"{where}: {gene}: {actual}")
-                    claims = by_claim[gene, t]
+                    claims = [m for g in sets.get(gene, [gene]) for m in by_claim.get((g, t), [])]
                     for c, number in zip(clusters, actual, strict=True):
                         # independent claims: the cluster needs to be within one of them
                         in_type = any(
@@ -337,6 +352,16 @@ def check(
                         in_place = any(
                             not m.get("in_structures") or context[c] & set(m["in_structures"]) for m in claims
                         )
+                        if (
+                            block == "markers"
+                            and relation in ("the label", "above the label", "a member of the label")
+                            and not (in_type and in_place)
+                            and "out_of_scope" not in call.get("uncertain", [])
+                        ):
+                            errors.append(
+                                f"{where}: {gene} marks {t} in another context than cluster {c}'s; extend its claim"
+                                " with a paper, or mark the call out_of_scope"
+                            )
                         rows.append(
                             base | {
                                 "cluster": c, "cells": int(sizes[c]), "statement": block, "term": t,
@@ -363,7 +388,7 @@ def check(
             for a in call.get("against", [])
             for c in clusters
         ]  # fmt: skip
-        cited_genes = set(call.get("markers", {}).get(label, {}))
+        cited_genes = {g for n in call.get("markers", {}).get(label, {}) for g in sets.get(n, [n])}
         rest = sorted({m["gene"] for m in markers["markers"] if m["marks"] == label} - cited_genes)
         shares = _shares(detected[[g for g in rest if g in detected]], cluster, clusters) if rest else None
         for gene in rest:
@@ -385,7 +410,8 @@ def nesting(labels: pd.DataFrame, markers: dict) -> pd.DataFrame:
     """Clusters whose labels do not nest across levels; empty when all do.
 
     Two labels of one cluster from the same section of the marker file nest when one is the other or above it.
-    Labels from different sections never conflict. ``labels`` is the output of ``apply``; states are ignored.
+    Labels from different sections never conflict, and a pair where exactly one term ``crosses`` is exempt.
+    ``labels`` is the output of ``apply``; states are ignored.
     """
     levels = _levels(labels)
     per_cluster = (
@@ -398,6 +424,8 @@ def nesting(labels: pd.DataFrame, markers: dict) -> pd.DataFrame:
                 a, b = row[a_level], row[b_level]
                 where = mk.section(markers, a)
                 if where is None or where != mk.section(markers, b) or mk.related(markers, a, b):
+                    continue
+                if markers[where][a].get("crosses", False) != markers[where][b].get("crosses", False):
                     continue
                 rows.append({"cluster": c, "level": a_level, "label": a, "other_level": b_level, "other_label": b})
     return pd.DataFrame(rows, columns=["cluster", "level", "label", "other_level", "other_label"])

@@ -150,8 +150,13 @@ def test_check_scope(adata, markers, write):
         "calls": [{"clusters": ["1", "2"], "cells": [30, 20], "label": "Head", "markers": {"Head": {"CD8A": [90, 0]}}}],
     }
     paths, labels = _labels(adata, markers, write, l1(), head)
+    with pytest.raises(ValueError, match="CD8A marks Head in another context than cluster 2's"):
+        lv.check(adata, labels, paths[1], markers)
+    head["calls"][0]["uncertain"] = ["out_of_scope"]
+    paths, labels = _labels(adata, markers, write, l1(), head)
     statements = lv.check(adata, labels, paths[1], markers)
     assert statements.set_index("cluster")["cell_type_in_scope"].to_dict() == {"1": True, "2": False}
+    del head["calls"][0]["uncertain"]
 
     # a second, independent claim for B cells puts cluster 2 in scope; cluster 1 stays in scope by the first
     extended = copy.deepcopy(MARKERS)
@@ -200,10 +205,13 @@ def test_nesting(adata, markers, write):
     assert lv.nesting(labels, markers).empty
     labels["L3"] = "Head"
     labels["L4"] = labels["cluster"].map({"0": "Dorsal", "1": "Tail", "2": "Head", "3": "Body"})
+    labels["L5"] = labels["cluster"].map({"0": "Ventral", "1": "Tail", "2": "Head", "3": "Body"})
     found = lv.nesting(labels, markers)
-    # Head nests with Head and with Body above it, not with Dorsal or Tail beside it; cell types never with structures
+    # cluster 0: Head with Dorsal or Ventral nests, as these cross; Dorsal and Ventral both cross and do not
+    # cluster 1: Head and Tail do not nest, twice; cell types never conflict with structures
     assert sorted(map(tuple, found[["cluster", "label", "other_label"]].values)) == [
-        ("0", "Head", "Dorsal"),
+        ("0", "Dorsal", "Ventral"),
+        ("1", "Head", "Tail"),
         ("1", "Head", "Tail"),
     ]
 
@@ -260,3 +268,34 @@ def test_against_and_combined_labels(adata, write, tmp_path):
     assert statements.loc["against", "relation"] == "the tail lies next to it (M, 2026-12-10)"
     labels["L3"] = labels["cluster"].map({"0": "Head", "1": "Tail", "2": "Head", "3": "Body"})
     assert lv.nesting(labels, markers).empty  # Head/Tail nests with Tail
+
+
+def test_gene_sets(adata, write):
+    # CD4 or CD8A, both claims for T cells here: cluster 0 has CD4 in 36 of 40 cells, cluster 1 CD8A in 27 of 30
+    extended = copy.deepcopy(MARKERS)
+    extended["markers"] += [{"gene": g, "marks": "T cell", "refs": ["doe2020"]} for g in ("CD4", "CD8A")]
+    markers = mk.read(write("markers.yaml", extended))
+    sets = {"CD4 or CD8A": ["CD4", "CD8A"]}
+    spec = {"clusters": ["0", "1"], "label": "T cell", "markers": {"T cell": ["CD4 or CD8A", "CD4"]}}
+    call = lv.draft(adata, adata.obs["leiden"], spec, gene_sets=sets)
+    assert call["markers"]["T cell"] == {"CD4 or CD8A": [90, 90], "CD4": [90, 10]}
+    content = l1(gene_sets=sets)
+    content["calls"][0] = call
+    paths, labels = _labels(adata, markers, write, content)
+    statements = lv.check(adata, labels, paths[0], markers)
+    assert "CD4 or CD8A" in set(statements["evidence"])
+    content["calls"][0]["markers"] = {"T cell": {"CD4 or MS4A1": [90, 90]}}
+    content["gene_sets"] = {"CD4 or MS4A1": ["CD4", "MS4A1"]}
+    with pytest.raises(ValueError, match="MS4A1 is no claim of the marker file for T cell"):
+        lv.read(write("L1.yaml", content), markers)
+
+
+def test_counted_in_full(adata, markers, write):
+    phase = {"description": "S phase share", "obs": "phase", "counts": {"Cycling": ["S"]}, "uncounted": []}
+    paths, labels = _labels(adata, markers, write, l1(observations={"Phase": phase}))
+    with pytest.raises(ValueError, match=r"Phase: categories under no name, nor uncounted: \['G1'\]"):
+        lv.check(adata, labels, paths[0], markers)
+    phase["uncounted"] = ["G1"]
+    adata.obs.loc[adata.obs_names[:3], "phase"] = None  # cells without a category have none
+    paths, labels = _labels(adata, markers, write, l1(observations={"Phase": phase}))
+    lv.check(adata, labels, paths[0], markers)

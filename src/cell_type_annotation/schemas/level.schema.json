@@ -32,6 +32,16 @@
             "type": "object",
             "additionalProperties": { "$ref": "#/$defs/split" }
         },
+        "gene_sets": {
+            "description": "Genes counted together, by the set's name: a cell has the set if it has any of its genes. The name stands under `markers` or `lacks` where a gene would, under a term that every one of its genes marks.",
+            "type": "object",
+            "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 2,
+                "uniqueItems": true
+            }
+        },
         "observations": {
             "description": "The kinds of evidence the calls cite beside marker genes, by name. Every kind is declared here once, with how its numbers are computed from a column of the working object's obs; a call cites it under `observed`. What no column holds goes under a call's `analyses` or `literature`.",
             "type": "object",
@@ -120,6 +130,7 @@
             "required": ["description", "obs"],
             "additionalProperties": false,
             "oneOf": [{ "required": ["counts"] }, { "required": ["statistic"] }],
+            "dependentRequired": { "uncounted": ["counts"] },
             "properties": {
                 "description": {
                     "description": "What the number is, and where the column comes from.",
@@ -139,6 +150,11 @@
                         "minItems": 1
                     }
                 },
+                "uncounted": {
+                    "description": "Makes `counts` complete, e.g. for a label mapped from a reference: the categories that stand for no name under `counts`. Every category of the column must then be under `counts` or here, so a new or forgotten one fails `check`. Cells without a category have none.",
+                    "type": "array",
+                    "items": { "type": "string" }
+                },
                 "statistic": { "enum": ["median", "mean"] }
             }
         },
@@ -146,7 +162,7 @@
             "type": "object",
             "minProperties": 1,
             "additionalProperties": {
-                "description": "A term of the marker file: the genes that mark it, each with one number per cluster of the call, in the order of `clusters`. The marker file must hold a claim that the gene marks the term.",
+                "description": "A term of the marker file: the genes (or `gene_sets`) that mark it, each with one number per cluster of the call, in the order of `clusters`. The marker file must hold a claim that the gene, or each gene of the set, marks the term.",
                 "type": "object",
                 "minProperties": 1,
                 "additionalProperties": {
@@ -260,7 +276,7 @@
                     }
                 },
                 "uncertain": {
-                    "description": "Why the call carries a question mark: a case the annotator judges uncertain and wants to discuss with the user. weak_markers: the label's own markers are in few cells or missing. out_of_scope: a claim the label rests on holds in another context. competing: an alternative is open. The rationale says which clusters, where they differ. The size of a cluster is no reason by itself.",
+                    "description": "Why the call carries a question mark: a case the annotator judges uncertain and wants to discuss with the user. weak_markers: the label's own markers are in few cells or missing. out_of_scope: a claim the label rests on holds in another context; `check` fails on a marker of the label, or of a term above it, outside its claim's context without it. competing: an alternative is open. The rationale says which clusters, where they differ. The size of a cluster is no reason by itself.",
                     "type": "array",
                     "items": { "enum": ["weak_markers", "out_of_scope", "competing"] },
                     "minItems": 1,

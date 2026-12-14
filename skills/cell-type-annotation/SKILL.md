@@ -62,12 +62,13 @@ rounded; `check` recomputes it, so a file cannot go stale.
   marker file, with a reason; it never copies the project's file.
 - **A claim holds only in its context**, the cell types and structures it lists. Where a cluster carries a marker whose
   claim holds in another context: check the cluster's earlier labels, which may be wrong; look for a paper that
-  extends the claim, and extend the file; failing both, make the call with a question mark. A cluster left at a
+  extends the claim, and extend the file; failing both, make the call with a question mark (`out_of_scope`), without
+  which `check` fails where the claim is for the label or a term above it. A cluster left at a
   coarser label never reaches claims scoped to a finer term: the level's rule says what places it there, e.g. the
   genes of a child term in a third or more of its cells.
 - **A question mark** marks a call you judge uncertain and want to discuss with the user: weak markers of the label, a
-  claim used out of its context, or an open alternative; never the size of a cluster alone. It is your judgement; no
-  rule sets it mechanically.
+  claim used out of its context, or an open alternative; never the size of a cluster alone. It is your judgement;
+  only a marker of the label used out of its context sets it.
 - **External evidence is a lead**, confirmed or rejected with the marker genes of the data. Where the markers decide, a
   mapped label is a lead; where they do not, it is evidence, cited in the level file like a gene, and carries the call
   only with the user's agreement under the call's `reviews`. It never overrides the markers. A reference often lacks
@@ -113,18 +114,25 @@ rounded; `check` recomputes it, so a file cannot go stale.
    the labels of earlier levels.
 4. **Write the level file:** a call per set of clusters with one label and one reason; `draft` fills in the numbers.
    Give the level's `rule` in words, every bar with its number, "few" included; terms that share most of their genes
-   need a stricter bar to be told apart. Then `apply` and `check`, which fails on any number that differs from the data,
+   need a stricter bar to be told apart. A term the level tests but does not call gets a sentence in the rule with
+   its highest share across the clusters. Genes the rule counts together ("either gene") are a set under
+   `gene_sets`. Then `apply` and `check`, which fails on any number that differs from the data,
    and write `hierarchy` to `results/annotation/hierarchy.md`, in a code block; resolve each line marked ✗ with the
    user, at this level or a coarser one.
 5. **The marker file:** new evidence, a paper read and quoted, is a proposed change to the file; make it with the
    user's agreement, or ask whoever owns the file.
 6. **The deliverable**, as the user defined it for the level, e.g. a figure of the labels and the evidence per
    cluster. It shows the genes of every term the level tested, called or not, each term its own group (`show`), in
-   the colours of `colors`; a term keeps its colour across levels. Abbreviations read "Term (Abbr)" and are introduced
-   in the figure; grey is only for cells outside the level's axis.
+   the colours of `colors`; a term keeps its colour across levels. The groups and their headers come from `show`,
+   never from a list kept in the figure script; a group that carries no label has one colour, the same in every
+   figure. Every number in a figure or its legend comes from the statements table or the level file, never typed by
+   hand. Abbreviations read "Term (Abbr)" and are introduced in the figure; grey is only for cells outside the level's
+   axis.
 7. **Review** only when the user asks for it (`references/review.md`); offer it once the level is written. Then the
    pull request, and the user's sign-off, recorded under `signed_off`.
 
 ## Finish
 
-After the last level, the hierarchy holds no line marked ✗. Then write the labels back, once.
+After the last level, the hierarchy holds no line marked ✗. A term that runs across the others of its tree, such as
+the roof plate along every region of the neural tube, carries `crosses: true` in the marker file. Then write the
+labels back, once.

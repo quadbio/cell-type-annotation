@@ -77,6 +77,10 @@
                     "description": "Structures: name of the parent structure.",
                     "type": "string"
                 },
+                "crosses": {
+                    "description": "The term runs across the others of its tree, so a cell may carry it together with any of them: e.g. the roof plate and the floor plate, which run along every region of the neural tube. Labels across levels must nest unless exactly one of them crosses.",
+                    "type": "boolean"
+                },
                 "any_of": {
                     "description": "A combined term: one of these terms of the same section, not decided which, e.g. Midbrain/Hindbrain for cells clearly of one of the two. It is related to whatever one of them is related to.",
                     "type": "array",
