@@ -343,14 +343,18 @@ def check(
                     actual = shares.loc[gene].tolist()
                     if list(by_gene[gene]) != actual:
                         errors.append(f"{where}: {gene}: {actual}")
-                    claims = [m for g in sets.get(gene, [gene]) for m in by_claim.get((g, t), [])]
+                    members = sets.get(gene, [gene])
+                    claims = [m for g in members for m in by_claim.get((g, t), [])]
                     for c, number in zip(clusters, actual, strict=True):
-                        # independent claims: the cluster needs to be within one of them
-                        in_type = any(
-                            not m.get("in_cell_types") or context[c] & set(m["in_cell_types"]) for m in claims
+                        # a gene's claims are independent: the cluster needs to be within one of them;
+                        # a set counts each of its genes, so every gene needs that
+                        in_type = all(
+                            any(not m.get("in_cell_types") or context[c] & set(m["in_cell_types"]) for m in by_claim[g, t])
+                            for g in members
                         )
-                        in_place = any(
-                            not m.get("in_structures") or context[c] & set(m["in_structures"]) for m in claims
+                        in_place = all(
+                            any(not m.get("in_structures") or context[c] & set(m["in_structures"]) for m in by_claim[g, t])
+                            for g in members
                         )
                         if (
                             block == "markers"

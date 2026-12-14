@@ -284,6 +284,20 @@ def test_gene_sets(adata, write):
     paths, labels = _labels(adata, markers, write, content)
     statements = lv.check(adata, labels, paths[0], markers)
     assert "CD4 or CD8A" in set(statements["evidence"])
+    # a set is within a cluster's context only where every one of its genes is: CD8A marks the head in T cells only
+    extended["markers"].append({"gene": "CD3E", "marks": "Head", "refs": ["doe2020"]})
+    markers = mk.read(write("markers.yaml", extended))
+    head = {
+        "vocabulary": "markers.yaml",
+        "adds": "the body part",
+        "terms": "structures",
+        "follows": "L1",
+        "gene_sets": {"CD3E or CD8A": ["CD3E", "CD8A"]},
+        "calls": [{"clusters": ["1", "2"], "cells": [30, 20], "label": "Head", "markers": {"Head": {"CD3E or CD8A": [100, 0]}}}],
+    }
+    paths, labels = _labels(adata, markers, write, l1(), head)
+    with pytest.raises(ValueError, match="CD3E or CD8A marks Head in another context than cluster 2's"):
+        lv.check(adata, labels, paths[1], markers)
     content["calls"][0]["markers"] = {"T cell": {"CD4 or MS4A1": [90, 90]}}
     content["gene_sets"] = {"CD4 or MS4A1": ["CD4", "MS4A1"]}
     with pytest.raises(ValueError, match="MS4A1 is no claim of the marker file for T cell"):
