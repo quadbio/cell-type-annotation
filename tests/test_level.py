@@ -293,7 +293,14 @@ def test_gene_sets(adata, write):
         "terms": "structures",
         "follows": "L1",
         "gene_sets": {"CD3E or CD8A": ["CD3E", "CD8A"]},
-        "calls": [{"clusters": ["1", "2"], "cells": [30, 20], "label": "Head", "markers": {"Head": {"CD3E or CD8A": [100, 0]}}}],
+        "calls": [
+            {
+                "clusters": ["1", "2"],
+                "cells": [30, 20],
+                "label": "Head",
+                "markers": {"Head": {"CD3E or CD8A": [100, 0]}},
+            }
+        ],
     }
     paths, labels = _labels(adata, markers, write, l1(), head)
     with pytest.raises(ValueError, match="CD3E or CD8A marks Head in another context than cluster 2's"):
