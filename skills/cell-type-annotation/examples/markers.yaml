@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/quadbio/cell-type-annotation/main/src/cell_type_annotation/schemas/markers.schema.json
+# An example marker file, for the PBMC 3k data set (scanpy.datasets.pbmc3k_processed). Every claim rests on a
+# sentence of Zheng et al. 2017, quoted in this skill's references/marker_file.md.
+
+scope: human peripheral blood mononuclear cells of healthy adults; droplet scRNA-seq (3' counting)
+
+cell_types:
+  T cell: {id: 'CL:0000084'}
+  CD4 T cell: {id: 'CL:0000624', is_a: T cell, aliases: [CD4+ T cell]}
+  CD8 T cell: {id: 'CL:0000625', is_a: T cell, aliases: [CD8+ cytotoxic T cell]}
+  NK cell: {id: 'CL:0000623', aliases: [Natural killer cell]}
+  B cell: {id: 'CL:0000236'}
+  Myeloid cell: {id: 'CL:0000763'}
+  Monocyte: {id: 'CL:0000576', is_a: Myeloid cell}
+  CD16 monocyte: {id: 'CL:0002396', is_a: Monocyte, aliases: [FCGR3A+ monocyte]}
+  Dendritic cell: {id: 'CL:0000451', is_a: Myeloid cell}
+  Megakaryocyte: {id: 'CL:0000556'}
+
+references:
+  zheng2017: {doi: 10.1038/ncomms14049, pmid: '28091601', cite: 'Zheng et al., Nat Commun 2017'}
+
+markers:
+  - {gene: CD3D, marks: T cell, refs: [zheng2017]}
+  - {gene: CD4, marks: CD4 T cell, in_cell_types: [T cell], refs: [zheng2017]}
+  - {gene: CD8A, marks: CD8 T cell, in_cell_types: [T cell], refs: [zheng2017]}
+  - {gene: NKG7, marks: NK cell, refs: [zheng2017]}
+  - {gene: CD79A, marks: B cell, refs: [zheng2017]}
+  - {gene: S100A8, marks: Myeloid cell, refs: [zheng2017]}
+  - {gene: S100A9, marks: Myeloid cell, refs: [zheng2017]}
+  - {gene: CD14, marks: Monocyte, refs: [zheng2017]}
+  - {gene: FCGR3A, marks: CD16 monocyte, in_cell_types: [Monocyte], refs: [zheng2017]}
+  - {gene: FCER1A, marks: Dendritic cell, in_cell_types: [Myeloid cell], refs: [zheng2017]}
+  - {gene: PF4, marks: Megakaryocyte, refs: [zheng2017]}
