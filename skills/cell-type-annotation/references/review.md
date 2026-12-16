@@ -39,6 +39,8 @@ Do two checks, in this order.
    - The level's rule: apply each bar it states to every cluster of every call. Report each
      cluster the rule would label otherwise, and each bar the calls apply that the rule does
      not state.
+   - Calls with the same label: does each state a reason of its own? Report calls that the
+     evidence and the reasons do not tell apart; they should be one.
    - The code (SCRIPTS): does it take the labels and the genes shown from the level file alone?
      Report anything it hard-codes beside it.
 2. Is the evidence backed by the marker file?
