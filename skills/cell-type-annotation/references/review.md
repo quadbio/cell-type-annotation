@@ -21,7 +21,7 @@ those checks. A question mark (uncertain) is the annotator's call, for cases to 
 user. STATEMENTS lists every statement of the file per cluster, the claims behind it and whether
 the cluster is within their scope, and the claims for each label the call does not cite.
 
-Do two checks, in this order.
+Do three checks, in this order.
 
 1. Does each stated reason match what the numbers and the code show?
    - Each rationale, ruled_out and open text: does it say what the call's own numbers show,
@@ -39,8 +39,6 @@ Do two checks, in this order.
    - The level's rule: apply each bar it states to every cluster of every call. Report each
      cluster the rule would label otherwise, and each bar the calls apply that the rule does
      not state.
-   - Calls with the same label: does each state a reason of its own? Report calls that the
-     evidence and the reasons do not tell apart; they should be one.
    - The code (SCRIPTS): does it take the labels and the genes shown from the level file alone?
      Report anything it hard-codes beside it.
 2. Is the evidence backed by the marker file?
@@ -56,15 +54,22 @@ Do two checks, in this order.
      (proxy_for): does its analysis show what it says?
    - For each DOI under literature, read its quotes in QUOTES. Do they carry what the call uses
      them for?
+3. Is LEVEL_FILE more complex than its labels need? Report whatever could go without losing a
+   label, a reason or evidence, for example:
+   - calls with the same label that neither the evidence nor the reasons tell apart: they should
+     be one call;
+   - a split whose parts all get the same label for the same reason;
+   - an observation, a gene set or a bar of the rule that no call uses;
+   - a rationale that only repeats the call's numbers.
 
 Do not ask a call to cite every gene its rule mentions, or repeat a finding for every level.
 Report a numbered list of findings. For each: the call (its number, clusters and label), what the
 file says, what you found, and whether it is a wrong reason (the text or evidence needs
-correcting) or questions the label itself. Then one line on what you could not check.
+correcting), questions the label itself, or is needless complexity. Then one line on what you could not check.
 ```
 
 ## After the review
 
-- Correct a wrong reason.
+- Correct a wrong reason, and remove needless complexity.
 - A finding that questions a label goes to the user, in the pull request.
 - List each declined finding with the reason.
