@@ -21,7 +21,7 @@ those checks. A question mark (uncertain) is the annotator's call, for cases to 
 user. STATEMENTS lists every statement of the file per cluster, the claims behind it and whether
 the cluster is within their scope, and the claims for each label the call does not cite.
 
-Do three checks, in this order.
+Do the checks below, in the order given.
 
 1. Does each stated reason match what the numbers and the code show?
    - Each rationale, ruled_out and open text: does it say what the call's own numbers show,
@@ -65,7 +65,8 @@ Do three checks, in this order.
 Do not ask a call to cite every gene its rule mentions, or repeat a finding for every level.
 Report a numbered list of findings. For each: the call (its number, clusters and label), what the
 file says, what you found, and whether it is a wrong reason (the text or evidence needs
-correcting), questions the label itself, or is needless complexity. Then one line on what you could not check.
+correcting), questions the label itself, or is needless complexity. Then one line on what you
+could not check.
 ```
 
 ## After the review
