@@ -1,6 +1,6 @@
 {
   "name": "cell-type-annotation",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "An agentic, marker-first workflow for annotating single-cell and spatial clusters level by level, against a defined vocabulary. Reference mapping and automated classifiers are optional evidence; every label states what it rests on.",
   "author": {
     "name": "quadbio"

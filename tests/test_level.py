@@ -41,7 +41,7 @@ def test_apply_errors(adata, markers, write):
     calls = l1()["calls"][:2]
     with pytest.raises(ValueError, match=r"clusters \['3'\] have no call"):
         lv.apply(adata, "leiden", [write("L1.yaml", l1(calls=calls))], markers)
-    twice = l1(calls=[*l1()["calls"], l1()["calls"][1]])
+    twice = l1(calls=[*l1()["calls"], l1()["calls"][1] | {"rationale": "Another reason."}])
     with pytest.raises(ValueError, match="cluster 2 is in two calls"):
         lv.apply(adata, "leiden", [write("L1.yaml", twice)], markers)
     with pytest.raises(ValueError, match="follows L0"):
@@ -88,6 +88,16 @@ def test_read_rejects(markers, write):
     call = {"clusters": ["2"], "cells": [20, 1], "label": "Liver", "state": "sleepy"}
     with pytest.raises(ValueError, match="(?s)2 numbers under cells.*Liver is no term.*sleepy is no term"):
         lv.read(write("L1.yaml", l1(calls=[call])), markers)
+
+
+def test_read_rejects_calls_alike(markers, write):
+    # two calls that differ in their clusters and numbers only are one call; a reason of its own makes a second one
+    first = {"clusters": ["0"], "cells": [40], "label": "T cell", "markers": {"T cell": {"CD3E": [90]}}}
+    second = first | {"clusters": ["1"], "cells": [30], "markers": {"T cell": {"CD3E": [80]}}}
+    with pytest.raises(ValueError, match=r"call 2 \(T cell: 1\): same label and reason as call 1"):
+        lv.read(write("L1.yaml", l1(calls=[first, second])), markers)
+    lv.read(write("L1.yaml", l1(calls=[first, second | {"uncertain": ["weak_markers"]}])), markers)
+    lv.read(write("L1.yaml", l1(calls=[first, second | {"rationale": "Why these are apart."}])), markers)
 
 
 def test_show_and_colors(markers, write):

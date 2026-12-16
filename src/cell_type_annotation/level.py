@@ -38,6 +38,17 @@ def _aligned(cluster: pd.Series, cells: pd.Index) -> np.ndarray:
     return aligned.astype(str).to_numpy()
 
 
+def _argument(call: dict) -> dict:
+    """What a call says and why: the call without its clusters and their numbers."""
+
+    def bare(value):
+        if isinstance(value, dict):
+            return {k: bare(v) for k, v in value.items()}
+        return None if isinstance(value, list) and all(isinstance(v, int | float) for v in value) else value
+
+    return bare({k: v for k, v in call.items() if k not in ("clusters", "cells")})
+
+
 def read(path: str | Path, markers: dict) -> dict:
     """A level file, checked against its schema and, without the data, against the marker file.
 
@@ -45,7 +56,8 @@ def read(path: str | Path, markers: dict) -> dict:
     ------
     ValueError
         Listing every label, state, term or observation that does not resolve, every gene that is no claim for the
-        term it stands under, every alternative without markers, and every list of numbers of the wrong length.
+        term it stands under, every alternative without markers, every list of numbers of the wrong length, and every
+        call that differs from an earlier one in its clusters and numbers only.
     """
     import jsonschema
 
@@ -54,10 +66,13 @@ def read(path: str | Path, markers: dict) -> dict:
     claimed = {(m["gene"], m["marks"]) for m in markers["markers"]}
     sets = content.get("gene_sets", {})
     observations = content.get("observations", {})
-    errors = []
+    errors, arguments = [], []
     for i, call in enumerate(content["calls"]):
         where = f"call {i + 1} ({name(call)}: {', '.join(call['clusters'])})"
         n = len(call["clusters"])
+        if (argument := _argument(call)) in arguments:
+            errors.append(f"{where}: same label and reason as call {arguments.index(argument) + 1}; make them one call")
+        arguments.append(argument)
         if len(call["cells"]) != n:
             errors.append(f"{where}: {len(call['cells'])} numbers under cells")
         if call["label"] not in markers.get(content["terms"], {}):
